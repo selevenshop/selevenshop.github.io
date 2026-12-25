@@ -128,20 +128,29 @@ assert.equal(fake.requestShopOtp(request2).ok, true);
 for (let n = 0; n < 5; n++)
   assert.equal(fake.verifyShopOtp({ ...request2, code: "000000" }).ok, false);
 assert.equal(fake.verifyShopOtp(request2).ok, false);
-assert.equal(
-  fake.sendShopOrderNotification([
-    "TEST-ID",
-    "TEST PRODUCT",
-    "TEST PAYMENT",
-    "TEST CUSTOMER",
-    "TEST NOTE",
-  ]),
-  true,
-);
-assert.equal(
-  messages.at(-1)[2],
-  "ID\nTEST-ID\n\nSẢN PHẨM\nTEST PRODUCT\n\nTHÔNG TIN KHÁCH HÀNG\nTEST CUSTOMER\n\nHÌNH THỨC THANH TOÁN\nTEST PAYMENT\n\nGHI CHÚ\nTEST NOTE",
-);
+const separator = "-----------------------";
+const fixture = [
+  "A1B2C3D4",
+  "G102\nĐen · Cũ 98% · 3 Tháng\n250.000 ₫ × 1\nTiền ship: 38.000 ₫\nTổng thanh toán: 288.000 ₫",
+  "Chuyển khoản\nTổng tiền chuyển khoản: 288.000 ₫",
+  "Test\n0000000000\nĐịa chỉ thử nghiệm",
+  "Ghi chú thử nghiệm",
+];
+assert.equal(fake.sendShopOrderNotification(fixture), true);
+assert.equal(messages.at(-1)[2], [
+  "A1B2C3D4",
+  "G102 Đen\nCũ 98% · 3 Tháng\n250.000 ₫ × 1\nShip : 38.000 ₫\nTổng TT : 288.000 ₫",
+  "Test - 0000000000\nĐịa chỉ thử nghiệm",
+  "Chuyển Khoản\n288.000 ₫",
+].join("\n\n" + separator + "\n\n") + "\n\n" + separator + "\nGHI CHÚ\nGhi chú thử nghiệm");
+const cod = fake.formatShopOrderNotification([
+  fixture[0], "G203\nTím · 3 Tháng\n250.000 ₫ × 2\n\n" + fixture[1],
+  "COD\nThu khi nhận hàng: 750.000 ₫\nTiền cọc: 38.000 ₫", fixture[3], "",
+]);
+assert.ok(cod.includes("G203 Tím\n3 Tháng\n250.000 ₫ × 2\n\nG102 Đen"));
+assert.ok(cod.includes("COD\nThu khi nhận hàng: 750.000 ₫\nTiền cọc: 38.000 ₫"));
+assert.equal(cod.split(separator).length, 5);
+assert.ok(cod.endsWith("GHI CHÚ\n"));
 console.log(
   "Shop authentication tests passed: signed session, expiration, one-time code, retry limit, mail field order.",
 );

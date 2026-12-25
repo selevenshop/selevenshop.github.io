@@ -206,11 +206,28 @@ function verifyShopOtp(request) {
   return jsonOutput({ok:true,sessionId:id});
 }
 
+function formatShopOrderNotification(row) {
+  const separator = "-----------------------";
+  const productLines = String(row[1] || "").split(/\r?\n/);
+  const totals = [];
+  while (productLines.length && /^(Tiền ship|Tổng thanh toán):/.test(productLines[productLines.length - 1])) {
+    totals.unshift(productLines.pop().replace(/^Tiền ship:\s*/, "Ship : ").replace(/^Tổng thanh toán:\s*/, "Tổng TT : "));
+  }
+  const products = productLines.join("\n").trim().split(/\n\s*\n/).map(block => {
+    const lines = block.split("\n");
+    if (lines.length !== 3 || !lines[1].trim() || !/₫\s*×\s*\d+$/.test(lines[2])) return block;
+    const [color, ...details] = lines[1].split(" · ");
+    return [lines[0] + " " + color, details.join(" · "), lines[2]].filter(Boolean).join("\n");
+  }).join("\n\n");
+  const customer = String(row[3] || "").split(/\r?\n/);
+  const contact = [customer.slice(0, 2).filter(Boolean).join(" - "), ...customer.slice(2)].filter(Boolean).join("\n");
+  const payment = String(row[2] || "").replace(/^Chuyển khoản(?=\r?\n|$)/, "Chuyển Khoản").replace(/(^|\n)Tổng tiền chuyển khoản:\s*/g, "$1");
+  return [String(row[0]), [products, ...totals].filter(Boolean).join("\n"), contact, payment].join("\n\n" + separator + "\n\n") + "\n\n" + separator + "\nGHI CHÚ\n" + String(row[4] || "");
+}
 function sendShopOrderNotification(row) {
   try {
     if(MailApp.getRemainingDailyQuota()<=25) return false;
-    const body=[["ID",row[0]],["SẢN PHẨM",row[1]],["THÔNG TIN KHÁCH HÀNG",row[3]],["HÌNH THỨC THANH TOÁN",row[2]],["GHI CHÚ",row[4]||""]].map(pair=>pair[0]+"\n"+pair[1]).join("\n\n");
-    MailApp.sendEmail(shopEmail(),"Seleven | Đơn hàng mới "+row[0],body);
+    MailApp.sendEmail(shopEmail(),"Seleven | Đơn hàng mới "+row[0],formatShopOrderNotification(row));
     return true;
   }catch(error){console.warn("Seleven order notification failed");return false;}
 }
