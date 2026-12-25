@@ -1,0 +1,33 @@
+{
+  "name": "tineeowl-clone",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "lint": "eslint",
+    "check:security": "node scripts/check-shop-auth.mjs && node scripts/check-order-receipt.mjs && node scripts/check-prices.mjs && npm run build:gas && node scripts/check-pages.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
+    "build:gas": "node scripts/build-backend.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0",
+    "next": "^16.5.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0"
+  }
+}

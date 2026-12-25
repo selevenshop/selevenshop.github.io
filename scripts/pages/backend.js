@@ -1,0 +1,323 @@
+// Called under the same script lock as the Google Sheet writes.
+import { parseCatalog } from "../../src/lib/googleSheets";
+import { validatedOrder } from "../../src/lib/validate-order";
+import { legacyOrderReceipt } from "../../src/lib/legacy-order-receipt";
+
+const read = (output) => JSON.parse(output.getContent());
+const fail = (message = "Không thể thực hiện yêu cầu.", status = 400) => ({
+  ok: false,
+  status,
+  message,
+});
+const idPattern = /^[a-f0-9]{32}$/;
+function digest(label) {
+  const key = PropertiesService.getScriptProperties().getProperty(
+    "ORDER_WEBHOOK_SECRET",
+  );
+  if (!key) throw Error("Not configured");
+  return Utilities.computeHmacSha256Signature("pages-v1:" + label, key).map(
+    (n) => (n + 256) % 256,
+  );
+}
+const hex = (label) =>
+  digest(label)
+    .map((n) => n.toString(16).padStart(2, "0"))
+    .join("");
+const nonce = () => hex(Utilities.getUuid()).slice(0, 32);
+function number(label, count) {
+  return digest(label)
+    .filter((n) => n < 250)
+    .slice(0, count)
+    .map((n) => n % 10)
+    .join("");
+}
+function captcha() {
+  const id = nonce(),
+    answer = number("image:" + id, 5);
+  const cache = CacheService.getScriptCache();
+  cache.put("image:" + id, hex("answer:" + id + ":" + answer), 180);
+  // Rasterize digit strokes into a single image without embedding the answer as text.
+  const font = [
+    "7555557",
+    "2622227",
+    "7117447",
+    "7117117",
+    "5557111",
+    "7447117",
+    "7447557",
+    "7111111",
+    "7575557",
+    "7557117",
+  ];
+  const noise = digest("noise:" + id);
+  let svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="76"><rect width="100%" height="100%" fill="#f3efe8"/>';
+  for (let i = 0; i < answer.length; i++) {
+    const bits = font[Number(answer[i])];
+    svg +=
+      '<g fill="#163832" transform="translate(' +
+      (16 + i * 44) +
+      " " +
+      (10 + (noise[i] % 10)) +
+      ") rotate(" +
+      ((noise[i + 5] % 25) - 12) +
+      ' 12 21)">';
+    for (let y = 0; y < 7; y++)
+      for (let x = 0; x < 3; x++)
+        if (Number(bits[y]) & (4 >> x))
+          svg +=
+            '<rect x="' +
+            x * 8 +
+            '" y="' +
+            y * 6 +
+            '" width="8.2" height="6.2" rx="1"/>';
+    svg += "</g>";
+  }
+  for (let i = 0; i < 6; i++)
+    svg +=
+      '<path d="M0 ' +
+      (noise[10 + i] % 76) +
+      " Q120 " +
+      (noise[16 + i] % 100) +
+      " 240 " +
+      (noise[22 + i] % 76) +
+      '" fill="none" stroke="#548e82" stroke-width="1.4"/>';
+  return {
+    ok: true,
+    id,
+    image:
+      "data:image/svg+xml;base64," + Utilities.base64Encode(svg + "</svg>"),
+  };
+}
+function send(body, secret) {
+  const cache = CacheService.getScriptCache();
+  const id = body.captchaId;
+  if (typeof id !== "string" || !idPattern.test(id))
+    return fail("Hãy tải lại ảnh xác nhận.");
+  const expected = cache.get("image:" + id);
+  cache.remove("image:" + id);
+  if (
+    !expected ||
+    typeof body.captcha !== "string" ||
+    !/^\d{5}$/.test(body.captcha) ||
+    expected !== hex("answer:" + id + ":" + body.captcha)
+  )
+    return fail("Mã trong ảnh sai hoặc đã hết hạn. Hãy thử ảnh mới.");
+  const challengeId = nonce();
+  const result = read(
+    requestShopOtp({
+      secret,
+      challengeId,
+      code: number("mail:" + challengeId, 6),
+      previous: body.previous,
+    }),
+  );
+  if (!result.ok)
+    return {
+      ...fail(
+        result.retryAfter
+          ? "Vui lòng chờ trước khi gửi lại."
+          : "Chưa gửi được mã.",
+        result.retryAfter ? 429 : 503,
+      ),
+      retryAfter: result.retryAfter,
+    };
+  return {
+    ok: true,
+    challengeId,
+    expiresAt: Date.now() + 300000,
+    retryAfter: 60,
+  };
+}
+function orderRequest(raw, catalog) {
+  const order = validatedOrder(raw, catalog);
+  if (!order) return null;
+  const bytes = digest("order:" + nonce());
+  let orderId = "";
+  for (let i = 0; i < 8; i += 2)
+    orderId +=
+      String.fromCharCode(65 + (bytes[i] % 26)) + String(bytes[i + 1] % 10);
+  const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " ₫";
+  const lines = order.items
+    .map((i) =>
+      [
+        i.title,
+        [i.color, i.option, i.warranty].filter(Boolean).join(" · "),
+        money(i.price) + " × " + i.quantity,
+      ].join("\n"),
+    )
+    .join("\n\n");
+  const payment =
+    order.paymentMethod === "COD"
+      ? "COD\nThu khi nhận hàng: " +
+        money(order.totalAmount - order.shippingFee) +
+        "\nTiền cọc: " +
+        money(order.shippingFee)
+      : "Chuyển khoản\nTổng tiền chuyển khoản: " + money(order.totalAmount);
+  const row = [
+    orderId,
+    lines +
+      "\nTiền ship: " +
+      money(order.shippingFee) +
+      "\nTổng thanh toán: " +
+      money(order.totalAmount),
+    payment,
+    [order.customerName, order.phone, order.address].join("\n"),
+    order.note || "",
+  ];
+  const receipt = {
+    orderId,
+    order,
+    products: order.items.map(({ id, ...i }) => ({
+      ...i,
+      productId: id,
+      currency: order.currency,
+    })),
+    receiptSelected: order.receiptSelected,
+  };
+  if (
+    JSON.stringify(receipt).length > 150000 ||
+    row.some((s) => s.length > 49000 || /^\s*=/.test(s))
+  )
+    return null;
+  return { row, receipt };
+}
+function grant(id) {
+  return hex("receipt:" + id);
+}
+function lookup(ss, b, secret, catalog) {
+  const orderId = b.orderId;
+  if (typeof orderId !== "string" || !/^([A-Z][0-9]){4}$/.test(orderId))
+    return fail();
+  const authorized = b.forcePhone !== true && b.accessToken === grant(orderId);
+  if (!authorized && !(typeof b.phone === "string" && /^0\d{9}$/.test(b.phone)))
+    return fail(undefined, 403);
+  const r = read(
+    lookupOrderReceipt(ss, { secret, orderId, authorized, phone: b.phone }),
+  );
+  if (!r.ok) return fail(undefined, 403);
+  const receipt = r.receipt || legacyOrderReceipt(r.row, catalog());
+  if (!receipt || receipt.orderId !== orderId) return fail();
+  if (authorized) return { ok: true, receipt, accessToken: grant(orderId) };
+  const { items, totalAmount, shippingFee, currency, paymentMethod } =
+    receipt.order;
+  return {
+    ok: true,
+    receipt: {
+      orderId,
+      redacted: true,
+      products: receipt.products,
+      receiptSelected: receipt.receiptSelected,
+      order: {
+        createdAt: "",
+        customerName: "",
+        phone: "",
+        address: "",
+        country: "",
+        email: "",
+        items,
+        totalAmount,
+        shippingFee,
+        currency,
+        paymentMethod,
+      },
+    },
+  };
+}
+export function dispatch(ss, body, secret, write, csv) {
+  if (!secret || !body || typeof body !== "object") return fail();
+  const catalog = (hidden = false) => parseCatalog(csv(), hidden);
+  const action = body.pagesAction;
+  if (action === "captcha") return captcha();
+  if (action === "send") return send(body, secret);
+  if (action === "login") {
+    if (
+      typeof body.challengeId !== "string" ||
+      !idPattern.test(body.challengeId) ||
+      typeof body.code !== "string" ||
+      !/^\d{6}$/.test(body.code)
+    )
+      return fail();
+    const sessionId = nonce();
+    const result = read(
+      verifyShopOtp({
+        secret,
+        challengeId: body.challengeId,
+        code: body.code,
+        sessionId,
+      }),
+    );
+    return result.ok && result.sessionId === sessionId
+      ? { ok: true, authorized: true, sessionId }
+      : fail("Mã không đúng hoặc đã hết hạn.", 401);
+  }
+  if (action === "catalog") return { ok: true, products: catalog() };
+  if (action === "lookup") return lookup(ss, body, secret, catalog);
+  if (action === "order") {
+    const limiter = CacheService.getScriptCache();
+    const count = Number(limiter.get("pages-orders-minute") || 0);
+    if (count >= 12) return fail("Vui lòng thử lại sau.", 429);
+    const o = orderRequest(body.order, catalog());
+    if (!o) return fail("Kiểm tra lại giá và thông tin đơn hàng.");
+    const cache = CacheService.getScriptCache(),
+      k = "order-rate:" + hex(o.receipt.order.phone);
+    if (cache.get(k)) return fail("Vui lòng chờ trước khi đặt lại.", 429);
+    cache.put(k, "1", 30);
+    limiter.put("pages-orders-minute", String(count + 1), 60);
+    const r = read(write({ ...o, secret }));
+    if (!r.ok || r.orderId !== o.row[0]) return fail();
+    return {
+      ok: true,
+      mode: "google_sheet",
+      orderId: r.orderId,
+      accessToken: grant(r.orderId),
+    };
+  }
+  const sessionId = body.sessionId;
+  if (
+    typeof sessionId !== "string" ||
+    !idPattern.test(sessionId) ||
+    !liveSessions(PropertiesService.getScriptProperties())[sessionId]
+  )
+    return fail("Vui lòng đăng nhập.", 401);
+  if (action === "session") return { ok: true, authorized: true };
+  if (action === "logout" || action === "logoutAll")
+    return {
+      ok: read(
+        dispatchShopSecurity({
+          secret,
+          sessionId,
+          action: action === "logout" ? "logoutShop" : "logoutAllShop",
+        }),
+      ).ok,
+    };
+  if (action === "inventory") return { ok: true, products: catalog(true) };
+  if (action === "orders") {
+    const page = read(
+      listShopOrders(ss, { secret, page: body.page, query: body.query }),
+    );
+    if (!page.ok) return fail();
+    let products;
+    for (const item of page.orders) {
+      item.orderId = item.row[0];
+      if (!item.receipt) {
+        products = products || catalog(true);
+        item.receipt = legacyOrderReceipt(item.row, products);
+      }
+    }
+    return { ...page, loadedAt: Date.now() };
+  }
+  if (["add", "update", "toggleStatus"].includes(action)) {
+    const result = read(
+      write({
+        secret,
+        action,
+        id: body.id,
+        status: body.status,
+        product: body.product,
+      }),
+    );
+    return result.ok ? { ok: true } : fail();
+  }
+  return fail();
+}
