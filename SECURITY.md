@@ -14,7 +14,7 @@ Trên /auth, nhập 5 số của ảnh và bấm Gửi mã đăng nhập. Nhập
 
 Pages lưu mã phiên trong sessionStorage của tab thay vì cookie HttpOnly. Phiên được kiểm tra tại Apps Script và hết hạn sau tối đa 8 giờ. Đăng xuất để thu hồi ngay. Không đặt trang hoặc script không tin cậy trên cùng tên miền GitHub Pages vì các dự án dưới cùng tên miền chia sẻ origin. Dùng tên miền tách biệt cho quản trị nếu có nhiều dự án. Hạn chế cấp quyền sửa repo và workflow. Không đưa mã OTP, mã phiên hoặc dữ liệu khách vào log.
 
-Khách chỉ tra cứu danh sách đơn đã lưu trên tab của mình. Mã đơn và điện thoại cho phép xem bản rút gọn. Mỗi bản Next.js và Pages dùng cơ chế cấp quyền hóa đơn riêng. Dữ liệu danh mục công khai và URL API có thể đọc được. Để Google Sheet ở chế độ Restricted và kiểm tra các bản triển khai cũ độc lập.
+Khách nhập đúng số điện thoại để nhận danh sách mã đơn trên mọi thiết bị; nhập mã đơn để xem sản phẩm và thanh toán, không cần OTP. Kết quả công khai không trả tên, số điện thoại, địa chỉ, ghi chú hoặc token hóa đơn. Quyền riêng tư của phiếu checkout đầy đủ vẫn được giữ bằng token. Mỗi bản Next.js và Pages dùng cơ chế cấp quyền hóa đơn riêng. Dữ liệu danh mục công khai và URL API có thể đọc được. Để Google Sheet ở chế độ Restricted và kiểm tra các bản triển khai cũ độc lập.
 
 ## Google Apps Script
 

@@ -7,7 +7,6 @@ import { Loader2, Search, ChevronRight } from "lucide-react";
 import {
   isOrderId,
   isOrderPhone,
-  rememberOrderSearchPhone,
 } from "@/lib/order-search";
 import { OrderConfirmationView } from "@/components/order/OrderConfirmationView";
 
@@ -22,7 +21,7 @@ export function OrderLookupView({
   value?: string;
 }) {
   const router = useRouter();
-  const [phone, setPhone] = useState(mode === "phone" ? value : "");
+  const phone = mode === "phone" ? value : "";
   const [input, setInput] = useState(value);
   const [error, setError] = useState("");
   const [found, setFound] = useState<FoundOrder[] | undefined>(undefined);
@@ -43,9 +42,6 @@ export function OrderLookupView({
         if (!res.ok)
           throw new Error(data.message || "Không thể xem danh sách đơn hàng.");
         const orders = data.orders as FoundOrder[];
-        orders.forEach(({ orderId }) =>
-          rememberOrderSearchPhone(orderId, phone),
-        );
         setFound(orders);
       })
       .catch((error: Error) => {
@@ -64,9 +60,7 @@ export function OrderLookupView({
       router.push(`/search/order=${query}`);
     } else if (isOrderPhone(query)) {
       setError("");
-      setPhoneError("");
-      setFound(undefined);
-      setPhone(query);
+      router.push(`/search/phone=${query}`);
     } else {
       setError(
         "Vui lòng nhập mã đơn gồm 8 ký tự hoặc số điện thoại gồm 10 số.",
@@ -79,12 +73,6 @@ export function OrderLookupView({
       <h1 className="mb-5 text-center text-2xl font-bold tracking-tight text-[#1a1a1a]">
         Tra Cứu Đơn Hàng
       </h1>
-      {mode === "phone" && (
-        <p className="mb-3 text-sm">
-          Chỉ hiện đơn còn quyền xem trên trình duyệt này. Trên thiết bị khác,
-          hãy dùng mã đơn và số điện thoại.
-        </p>
-      )}
       <section className="rounded-2xl bg-white p-4 sm:p-6">
         <div className="mb-3 flex gap-2">
           <Link
@@ -173,9 +161,6 @@ export function OrderLookupView({
                 <li key={item.orderId}>
                   <Link
                     href={`/search/order=${item.orderId}`}
-                    onClick={() =>
-                      rememberOrderSearchPhone(item.orderId, phone)
-                    }
                     className="flex items-center justify-between gap-3 py-3 text-sm font-semibold hover:text-[#3b8d82]"
                   >
                     <span>{item.orderId}</span>

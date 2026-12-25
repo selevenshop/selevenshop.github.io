@@ -1,6 +1,5 @@
 const sessionKey = "seleven:pages:session";
 const pending = "seleven:pages:otp";
-const receiptPrefix = "seleven-order-receipt:";
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -110,19 +109,9 @@ export async function apiFetch(url, init = {}) {
   } else if (url === "/api/order")
     result = await perform("order", { order: body });
   else if (url === "/api/order/lookup") result = await perform("lookup", body);
-  else if (url === "/api/order/by-phone") {
-    const orders = [];
-    for (const name of Object.keys(sessionStorage).filter((k) =>
-      k.startsWith(receiptPrefix),
-    )) {
-      const orderId = name.slice(receiptPrefix.length);
-      const receipt = JSON.parse(
-        sessionStorage.getItem("seleven-order-receipt:" + orderId) || "null",
-      );
-      if (receipt?.order?.phone === body.phone) orders.push({ orderId });
-    }
-    return json({ ok: true, orders });
-  } else throw Error("Unknown API");
+  else if (url === "/api/order/by-phone")
+    result = await perform("byPhone", { phone: body.phone });
+  else throw Error("Unknown API");
   if (result.status === 401 && sessionId) {
     sessionStorage.removeItem(sessionKey);
     window.location.replace(PAGES_BASE + "/auth/");

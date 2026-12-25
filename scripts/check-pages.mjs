@@ -47,13 +47,25 @@ runInNewContext(
 const csv = () =>
   'id,slug,name,price,status,colors\n1,demo,Test,150,,"[{""name"":""Blue""}]"\n2,secret,Hidden,200,hidden,[]';
 let written;
+const rows = [];
+const sheet = {
+  getLastRow: () => rows.length + 1,
+  getRange: (row, col, count, width) => ({
+    getDisplayValues: () => rows.slice(row - 2, row - 2 + count).map(r => r.row.slice(col - 1, col - 1 + width)),
+    createTextFinder: (id) => ({ matchEntireCell: () => ({ findNext: () => {
+      const i = rows.findIndex(r => r.row[0] === id); return i < 0 ? null : { getRow: () => i + 2 };
+    } }) }),
+    getNotes: () => [["SELEVEN_RECEIPT_V1:" + JSON.stringify(rows[row - 2].receipt), "", "", "", ""]],
+  }),
+};
 const call = (pagesAction, b = {}) =>
   fake.SelevenPages.dispatch(
-    {},
+    { getSheetByName: (name) => name === "Order" ? sheet : null },
     { ...b, pagesAction },
     "unit-test",
     (v) => {
       written = v;
+      if (v.row) rows.push(v);
       return fake.jsonOutput({ ok: true, orderId: v.row[0] });
     },
     csv,
@@ -117,6 +129,25 @@ const order = {
   shippingFee: 38000,
 };
 assert.equal(call("order", { order: { ...order, totalAmount: 1 } }).ok, false);
-assert.equal(call("order", { order }).ok, true);
+const submitted = call("order", { order });
+assert.equal(submitted.ok, true);
 assert.equal(written.receipt.order.totalAmount, 38300);
+assert.equal(written.receipt.order.customerName, "Test");
+const phoneResult = call("byPhone", { phone: order.phone });
+// The test fixture uses a synthetic 10-digit phone only.
+assert.equal(phoneResult.ok, true);
+assert.deepEqual(JSON.parse(JSON.stringify(phoneResult.orders)), [{ orderId: submitted.orderId }]);
+assert.equal(call("byPhone", { phone: "0111111111" }).orders.length, 0);
+assert.equal(call("byPhone", { phone: "bad" }).ok, false);
+const publicReceipt = call("lookup", { orderId: submitted.orderId });
+assert.equal(publicReceipt.ok, true);
+assert.equal(publicReceipt.receipt.redacted, true);
+assert.equal(publicReceipt.receipt.order.customerName, "");
+assert.equal(publicReceipt.receipt.order.address, "");
+assert.equal(publicReceipt.receipt.order.phone, "");
+assert.equal(publicReceipt.receipt.order.totalAmount, 38300);
+assert.equal(publicReceipt.accessToken, undefined);
+assert.equal(call("lookup", { orderId: submitted.orderId, accessToken: submitted.accessToken }).receipt.order.customerName, "Test");
+assert.equal(call("lookup", { orderId: "Z9Z9Z9Z9" }).ok, false);
+assert.equal(call("orders").status, 401);
 console.log("Pages backend checks passed");

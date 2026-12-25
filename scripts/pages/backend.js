@@ -190,11 +190,9 @@ function lookup(ss, b, secret, catalog) {
   if (typeof orderId !== "string" || !/^([A-Z][0-9]){4}$/.test(orderId))
     return fail();
   const authorized = b.forcePhone !== true && b.accessToken === grant(orderId);
-  if (!authorized && !(typeof b.phone === "string" && /^0\d{9}$/.test(b.phone)))
-    return fail(undefined, 403);
-  const r = read(
-    lookupOrderReceipt(ss, { secret, orderId, authorized, phone: b.phone }),
-  );
+  // Only the server-secret call reads the record. A public code match
+  // receives the redacted projection below and never a private grant.
+  const r = read(lookupOrderReceipt(ss, { secret, orderId, authorized: true }));
   if (!r.ok) return fail(undefined, 403);
   const receipt = r.receipt || legacyOrderReceipt(r.row, catalog());
   if (!receipt || receipt.orderId !== orderId) return fail();
@@ -252,7 +250,19 @@ export function dispatch(ss, body, secret, write, csv) {
       : fail("Mã không đúng hoặc đã hết hạn.", 401);
   }
   if (action === "catalog") return { ok: true, products: catalog() };
-  if (action === "lookup") return lookup(ss, body, secret, catalog);
+  if (action === "lookup" || action === "byPhone") {
+    // Shared throttle protects Sheet capacity without requiring a user login.
+    const cache = CacheService.getScriptCache();
+    const key = "pages-public-search:" + action;
+    const count = Number(cache.get(key) || 0);
+    if (count >= (action === "byPhone" ? 30 : 90)) return fail("Vui lòng thử lại sau.", 429);
+    cache.put(key, String(count + 1), 60);
+    if (action === "lookup") return lookup(ss, body, secret, catalog);
+    if (typeof body.phone !== "string" || !/^0[0-9]{9}$/.test(body.phone)) return fail("Số điện thoại không hợp lệ.");
+    const result = read(listOrderIdsByPhone(ss, { secret, phone: body.phone }));
+    if (!result.ok || !Array.isArray(result.orderIds)) return fail();
+    return { ok: true, orders: result.orderIds.filter(id => /^([A-Z][0-9]){4}$/.test(id)).map(orderId => ({ orderId })) };
+  }
   if (action === "order") {
     const limiter = CacheService.getScriptCache();
     const count = Number(limiter.get("pages-orders-minute") || 0);

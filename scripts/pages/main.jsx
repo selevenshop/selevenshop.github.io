@@ -10,7 +10,7 @@ import { ProductDetailView } from "@/components/product/ProductDetailView";
 import { OrderLookupView } from "@/components/order/OrderLookupView";
 import { OrderConfirmationView } from "@/components/order/OrderConfirmationView";
 import { useProducts } from "@/hooks/useProducts";
-import { isOrderId } from "@/lib/order-search";
+import { isOrderId, isOrderPhone } from "@/lib/order-search";
 import Auth from "@/app/auth/page";
 import Shop from "@/app/shop/ShopShell";
 import { SanPhamView } from "@/components/shop/SanPhamView";
@@ -70,11 +70,12 @@ function route(path) {
     return <OrderConfirmationView orderId={a.slice(9)} />;
   if (["order", "search", "phone"].includes(a)) {
     const query = b || "";
-    const id = query.replace(/^order=/, "");
+    const phoneMode = a === "phone" || query === "phone" || query.startsWith("phone=");
+    const value = phoneMode ? query.replace(/^phone=/, "") : query.replace(/^order=/, "");
     return (
       <OrderLookupView
-        mode={a === "phone" || query === "phone" ? "phone" : "order"}
-        value={isOrderId(id) ? id : ""}
+        mode={phoneMode ? "phone" : "order"}
+        value={(phoneMode ? isOrderPhone(value) : isOrderId(value)) ? value : ""}
       />
     );
   }

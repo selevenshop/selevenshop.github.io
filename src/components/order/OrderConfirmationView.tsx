@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, CheckCircle2, Copy, Loader2 } from "lucide-react";
 import { Price } from "@/components/ui/Price";
 import { OrderProductLine } from "@/components/order/OrderProductLine";
-import { getOrderReceipt, getReceiptAmounts, getOrderAccess, getOrderSearchPhone, rememberOrderReceipt, type OrderReceipt } from "@/lib/order-receipt";
+import { getOrderReceipt, getReceiptAmounts, getOrderAccess, rememberOrderReceipt, type OrderReceipt } from "@/lib/order-receipt";
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -26,20 +26,17 @@ function MoneyRow({ label, value, status, strong = false, red = false }: { label
 
 export function OrderConfirmationView({ orderId, embedded = false }: { orderId: string; embedded?: boolean }) {
   const [receipt, setReceipt] = useState<OrderReceipt | null | undefined>(undefined);
-  const [phone, setPhone] = useState("");
-  const [lookupError, setLookupError] = useState("");
-  const [lookingUp, setLookingUp] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const [copiedLink, setCopiedLink] = useState("");
 
-  const lookup = async (token?: string, verifiedPhone?: string, forcePhone = false) => {
+  const lookup = async (token?: string) => {
     const res = await fetch("/api/order/lookup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, accessToken: token, phone: verifiedPhone, forcePhone }),
+      body: JSON.stringify({ orderId, accessToken: token }),
       cache: "no-store",
     });
-    if (!res.ok) throw new Error("Không thể xác minh đơn hàng.");
+    if (!res.ok) throw new Error("Không tìm thấy đơn hàng.");
     return res.json() as Promise<{ receipt: OrderReceipt; accessToken?: string }>;
   };
 
@@ -53,7 +50,7 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
 
     // Old links can be upgraded from a completed checkout snapshot. New
     // receipts also have a private cookie, so the bare URL works on revisit.
-    lookup(token, cached?.order.phone || getOrderSearchPhone(orderId)).then((data) => {
+    lookup(token).then((data) => {
       if (cancelled) return;
       const updated = { ...data.receipt, accessToken: data.accessToken };
       // The old browser snapshot retains its exact product images if an
@@ -68,22 +65,6 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
     // orderId is the only route input; each visit reads its own grant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
-
-  const verifyPhone = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setLookingUp(true);
-    setLookupError("");
-    try {
-      const data = await lookup(undefined, phone, true);
-      const updated = { ...data.receipt, accessToken: data.accessToken };
-      if (!updated.redacted) rememberOrderReceipt(updated);
-      setReceipt(updated);
-    } catch {
-      setLookupError("Không thể xác minh đơn hàng. Kiểm tra số điện thoại đã đặt hàng rồi thử lại.");
-    } finally {
-      setLookingUp(false);
-    }
-  };
 
   const copyOrderId = async () => {
     setCopiedLink(orderId);
@@ -130,12 +111,7 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
           {receipt ? <OrderReceiptDetails receipt={receipt} /> : (
             <section className="rounded-2xl bg-white p-5 text-center sm:p-6">
               <p className="text-sm font-semibold text-[#1a1a1a]">Mã Đơn Hàng: {orderId}</p>
-              <p className="mt-2 text-sm text-[#666666]">Nhập số điện thoại lúc đặt hàng để xem lại thông tin.</p>
-              <form onSubmit={verifyPhone} className="mx-auto mt-4 flex max-w-sm flex-col gap-3">
-                <input aria-label="Số Điện Thoại" type="tel" inputMode="numeric" required pattern="0[0-9]{9}" value={phone} onChange={(event) => setPhone(event.target.value.replace(/[^0-9]/g, "").slice(0, 10))} placeholder="Số Điện Thoại" className="rounded-xl border border-[#e5e5e3] px-4 py-3 text-sm" />
-                <button type="submit" disabled={lookingUp} className="rounded-full bg-[#1a1a1a] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{lookingUp ? "Đang xác minh..." : "Xem Đơn Hàng"}</button>
-                {lookupError && <p role="alert" className="text-xs text-red-600">{lookupError}</p>}
-              </form>
+              <p className="mt-2 text-sm text-[#666666]">Không tìm thấy đơn hàng. Vui lòng kiểm tra lại mã đơn.</p>
             </section>
           )}
 
@@ -151,16 +127,16 @@ function OrderReceiptDetails({ receipt }: { receipt: OrderReceipt }) {
   const count = products.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <div className="space-y-4 sm:space-y-5">
-      <section className="rounded-2xl bg-white p-4 sm:p-6">
+      {!receipt.redacted && <section className="rounded-2xl bg-white p-4 sm:p-6">
 
             <h2 className="text-lg font-semibold text-[#1a1a1a]">Thông Tin Đặt Hàng</h2>
-            {receipt.redacted ? <p className="mt-3 text-sm text-[#666666]">Thông tin cá nhân được ẩn khi tra cứu bằng số điện thoại.</p> : <dl className="mt-4 grid grid-cols-1 gap-4">
+            <dl className="mt-4 grid grid-cols-1 gap-4">
               <Detail label="Tên">{order.customerName}</Detail>
               <Detail label="Số Điện Thoại">{order.phone}</Detail>
               <div className="min-w-0"><Detail label="Địa Chỉ Giao Hàng">{order.address}</Detail></div>
               {order.note?.trim() && <div className="min-w-0"><Detail label="Ghi Chú">{order.note}</Detail></div>}
-            </dl>}
-      </section>
+            </dl>
+      </section>}
       <section className="rounded-2xl bg-white p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-[#1a1a1a]">Thông Tin Thanh Toán</h2>
             <dl className="mt-4 space-y-3">

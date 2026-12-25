@@ -12,7 +12,7 @@ import { getProductsFromSheet } from "@/lib/googleSheets";
 
 const blocked = () =>
   NextResponse.json(
-    { ok: false, message: "Không thể xác minh đơn hàng." },
+    { ok: false, message: "Không tìm thấy đơn hàng." },
     { status: 403, headers: { "Cache-Control": "private, no-store" } },
   );
 
@@ -36,9 +36,6 @@ export async function POST(request: NextRequest) {
           accessKey,
           request.cookies.get(receiptCookieName(orderId))?.value,
         ));
-    const phone =
-      typeof body.phone === "string" ? body.phone.replace(/[^0-9]/g, "") : "";
-    if (!authorized && !/^0\d{9}$/.test(phone)) return blocked();
     const upstream = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -46,8 +43,7 @@ export async function POST(request: NextRequest) {
         action: "getOrderReceipt",
         orderId,
         secret,
-        authorized,
-        phone,
+        authorized: true,
       }),
       cache: "no-store",
     });
@@ -65,8 +61,7 @@ export async function POST(request: NextRequest) {
       );
     if (!receipt || receipt.orderId !== orderId) return blocked();
     if (!authorized) {
-      // An order code can now be found from a phone number. Matching that
-      // pair must never grant access to customer names, addresses or notes.
+      // A public code match never grants access to PII or receipt tokens.
       const safeReceipt: OrderReceipt = {
         orderId,
         redacted: true,
