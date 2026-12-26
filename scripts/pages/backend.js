@@ -90,7 +90,19 @@ function captcha() {
       "data:image/svg+xml;base64," + Utilities.base64Encode(svg + "</svg>"),
   };
 }
-function send(body, secret) {
+function needsCaptcha() {
+  const history = JSON.parse(
+    PropertiesService.getScriptProperties().getProperty(
+      "SHOP_OTP_SEND_HISTORY_V1",
+    ) || "[]",
+  );
+  // Vietnam uses UTC+7 year-round. Keep the rolling abuse limits separate.
+  const offset = 7 * 3600000;
+  const midnight =
+    Math.floor((Date.now() + offset) / 86400000) * 86400000 - offset;
+  return history.filter((t) => t >= midnight).length >= 5;
+}
+function validateImage(body) {
   const cache = CacheService.getScriptCache();
   const id = body.captchaId;
   if (typeof id !== "string" || !idPattern.test(id))
@@ -104,6 +116,20 @@ function send(body, secret) {
     expected !== hex("answer:" + id + ":" + body.captcha)
   )
     return fail("Mã trong ảnh sai hoặc đã hết hạn. Hãy thử ảnh mới.");
+}
+function send(body, secret) {
+  if (needsCaptcha()) {
+    const error = validateImage(body);
+    if (error)
+      return {
+        ...error,
+        message: body.captchaId
+          ? error.message
+          : "Đã gửi 5 mã hôm nay. Nhập mã trong ảnh để tiếp tục.",
+        captchaRequired: true,
+        challenge: captcha(),
+      };
+  }
   const challengeId = nonce();
   const result = read(
     requestShopOtp({

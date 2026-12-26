@@ -41,6 +41,8 @@ async function handle(request: NextRequest, send: boolean) {
         {
           message: data.message || "Chưa thể xác thực. Hãy tải lại ảnh.",
           retryAfter: data.retryAfter,
+          captchaRequired: data.captchaRequired,
+          challenge: data.challenge,
         },
         { headers, status: data.retryAfter ? 429 : 400 },
       );

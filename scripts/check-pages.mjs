@@ -97,6 +97,32 @@ for (const action of [
 ])
   assert.equal(call(action, { sessionId: "a".repeat(32) }).status, 401);
 assert.equal(call("catalog").products.length, 1);
+const historyKey = "SHOP_OTP_SEND_HISTORY_V1";
+const noon = Date.parse("2026-12-26T12:00:00+07:00");
+let clock = noon;
+fake.Date = class extends Date {
+  static now() {
+    return clock;
+  }
+};
+for (let i = 0; i < 5; i++) {
+  assert.equal(call("send").ok, true);
+  clock += 3601000;
+}
+assert.equal(mails.length, 5);
+const sixth = call("send");
+assert.equal(sixth.ok, false);
+assert.equal(sixth.captchaRequired, true);
+assert.ok(sixth.challenge.image);
+assert.equal(mails.length, 5);
+clock = noon + 12 * 3600000;
+assert.equal(call("send").ok, true);
+mails.length = 0;
+props.set(
+  historyKey,
+  JSON.stringify([1, 2, 3, 4, 5].map((i) => noon - i * 3600000)),
+);
+clock = noon;
 const bad = call("captcha");
 assert.equal(call("send", { captchaId: bad.id, captcha: "x" }).ok, false);
 assert.equal(mails.length, 0);
@@ -124,6 +150,7 @@ assert.equal(call("login", login).ok, false);
 assert.equal(call("inventory", session).products.length, 2);
 assert.equal(call("logout", session).ok, true);
 assert.equal(call("orders", session).status, 401);
+fake.Date = Date;
 const order = {
   customerName: "Test",
   phone: "0000000000",

@@ -10,7 +10,7 @@
 
 ## Xác thực
 
-Trên /auth, nhập 5 số của ảnh và bấm Gửi mã đăng nhập. Nhập OTP 6 số từ Gmail trên cùng tab. Ảnh có hạn 3 phút và chỉ thử được một lần. Ảnh do Apps Script tạo, chưa tích hợp Turnstile. CAPTCHA này chỉ cản được một phần bot. Giới hạn chung là 60 giây giữa hai mail, 5 mail mỗi giờ và 20 mail mỗi ngày. OTP có hiệu lực tối đa 5 phút với 5 lần thử. Gửi lại trên cùng tab vô hiệu hóa mã trước đó.
+Trên /auth, bấm Gửi mã đăng nhập. Từ lần thứ 6 trong ngày (giờ Việt Nam), nhập thêm 5 số trong ảnh. Bộ đếm dùng chung cho email quản trị và chỉ tính lần gửi thành công. Nhập OTP 6 số từ Gmail trên cùng tab. Ảnh có hạn 3 phút và chỉ thử được một lần. Ảnh do Apps Script tạo, chưa tích hợp Turnstile. CAPTCHA này chỉ cản được một phần bot. Giới hạn chung là 60 giây giữa hai mail, 5 mail mỗi giờ và 20 mail trong 24 giờ. OTP có hiệu lực tối đa 5 phút với 5 lần thử. Gửi lại trên cùng tab vô hiệu hóa mã trước đó.
 
 Pages lưu mã phiên trong sessionStorage của tab thay vì cookie HttpOnly. Phiên được kiểm tra tại Apps Script và hết hạn sau tối đa 8 giờ. Đăng xuất để thu hồi ngay. Không đặt trang hoặc script không tin cậy trên cùng tên miền GitHub Pages vì các dự án dưới cùng tên miền chia sẻ origin. Dùng tên miền tách biệt cho quản trị nếu có nhiều dự án. Hạn chế cấp quyền sửa repo và workflow. Không đưa mã OTP, mã phiên hoặc dữ liệu khách vào log.
 

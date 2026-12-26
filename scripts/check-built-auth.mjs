@@ -32,7 +32,11 @@ global.fetch = async (_, init) => {
             challengeId: "a".repeat(32),
             expiresAt: Date.now() + 300000,
           }
-        : { ok: false },
+        : {
+            ok: false,
+            captchaRequired: true,
+            challenge: { id: "sample", image: "image" },
+          },
     );
   if (action === "verifyShopOtp") alive = true;
   if (action === "logoutShop") alive = false;
@@ -43,7 +47,9 @@ global.fetch = async (_, init) => {
 };
 (async () => {
   assert.equal((await orders.POST(request())).status, 401);
-  assert.equal((await otp.POST(request({ captcha: "wrong" }))).status, 400);
+  const gated = await otp.POST(request({ captcha: "wrong" }));
+  assert.equal(gated.status, 400);
+  assert.equal((await gated.json()).challenge.id, "sample");
   const issued = await otp.POST(request({ captcha: "12345" }));
   assert.equal(issued.status, 200);
   const pending = issued.cookies.get("seleven_shop_otp").value;
@@ -62,7 +68,9 @@ global.fetch = async (_, init) => {
     (await (await session.GET(request({}, cookie))).json()).authorized,
     false,
   );
-  console.log("Built routes passed with mock webhook. CAPTCHA required.");
+  console.log(
+    "Built routes passed with mock webhook. Conditional CAPTCHA challenge forwarded.",
+  );
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

@@ -23,7 +23,6 @@ export default function AuthPage() {
   async function refreshImage() {
     setLoadingImage(true);
     setCaptcha("");
-    setImage(null);
     try {
       const r = await fetch("/api/shop/session/otp", { cache: "no-store" });
       const data = await r.json();
@@ -67,8 +66,12 @@ export default function AuthPage() {
         router.replace("/shop");
         return;
       }
+      if (data.captchaRequired && data.challenge?.image && data.challenge.id) {
+        setImage(data.challenge);
+      }
       if (data.retryAfter) setRetryUntil(Date.now() + data.retryAfter * 1000);
       if (!res.ok) throw new Error(data.message || "Không thể gửi mã.");
+      setImage(null);
       setSent(true);
       setDigits(Array(6).fill(""));
       inputRefs.current[0]?.focus();
@@ -77,7 +80,6 @@ export default function AuthPage() {
     } finally {
       setSending(false);
       setCaptcha("");
-      void refreshImage();
     }
   };
   useEffect(() => {
@@ -86,7 +88,6 @@ export default function AuthPage() {
     fetch("/api/shop/session", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
-        if (!data.authorized) void refreshImage();
         if (data.authorized) router.replace("/shop");
         else if (data.expiresAt > Date.now()) {
           setSent(true);
@@ -248,7 +249,7 @@ export default function AuthPage() {
             {verifying ? "Đang xác thực..." : "Xác Nhận"}
           </button>
         </form>
-        {(!sent || !retrySeconds) && (
+        {(image || loadingImage) && (!sent || !retrySeconds) && (
           <div className="mt-5">
             <label htmlFor="captcha" className="text-sm font-medium">
               Nhập 5 số trong ảnh để nhận OTP
@@ -291,8 +292,8 @@ export default function AuthPage() {
             sending ||
             verifying ||
             retrySeconds > 0 ||
-            !image ||
-            captcha.length !== 5
+            loadingImage ||
+            (!!image && captcha.length !== 5)
           }
           onClick={() => void sendCode(true)}
           className="mt-4 w-full rounded-full bg-[#163832] py-3 text-center text-sm font-semibold text-white disabled:opacity-50"
