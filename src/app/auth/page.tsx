@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionSkeleton, AuthSkeleton } from "@/components/shop/ShopSkeleton";
 import { StoreImage } from "@/components/ui/StoreImage";
 import {
   useState,
@@ -15,6 +16,7 @@ import Link from "next/link";
 import { SelevenLogo } from "@/components/ui/SelevenLogo";
 
 export default function AuthPage() {
+  const [checking, setChecking] = useState(true);
   const [captcha, setCaptcha] = useState("");
   const [image, setImage] = useState<{ id: string; image: string } | null>(
     null,
@@ -69,7 +71,11 @@ export default function AuthPage() {
       if (data.captchaRequired && data.challenge?.image && data.challenge.id) {
         setImage(data.challenge);
       }
-      if (data.retryAfter) setRetryUntil(Date.now() + data.retryAfter * 1000);
+      if (data.retryAfter) {
+        const start = Date.now();
+        setNow(start);
+        setRetryUntil(start + data.retryAfter * 1000);
+      }
       if (!res.ok) throw new Error(data.message || "Không thể gửi mã.");
       setImage(null);
       setSent(true);
@@ -91,17 +97,24 @@ export default function AuthPage() {
         if (data.authorized) router.replace("/shop");
         else if (data.expiresAt > Date.now()) {
           setSent(true);
-          setRetryUntil(Math.max(Date.now(), data.expiresAt - 240_000));
+          setNow(Date.now());
+          setRetryUntil(data.expiresAt - 240_000);
         }
       })
       .catch(() =>
         setSendMessage("Không thể kiểm tra phiên đăng nhập. Hãy gửi lại mã."),
-      );
+      )
+      .finally(() => setChecking(false));
   }, [router]);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    if (retryUntil <= Date.now()) return;
+    const timer = setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= retryUntil) clearInterval(timer);
+    }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [retryUntil]);
   const retrySeconds = Math.max(0, Math.ceil((retryUntil - now) / 1000));
 
   const handleChange = (index: number, value: string) => {
@@ -195,6 +208,7 @@ export default function AuthPage() {
     }
   };
 
+  if (checking) return <AuthSkeleton />;
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <header className="fixed inset-x-0 top-0 flex h-16 items-center justify-center">
@@ -207,11 +221,13 @@ export default function AuthPage() {
 
         <p className="mt-3 text-center text-sm" role="status">
           {sendMessage ||
-            (sending
-              ? "Đang Gửi Mã"
-              : sent
-                ? "Mã đăng nhập đã gửi tới Gmail của bạn."
-                : "")}
+            (sending ? (
+              <span className="mx-auto block h-5 w-2/3 rounded-full bg-[#f0efec] motion-safe:animate-pulse" />
+            ) : sent ? (
+              "Mã đăng nhập đã gửi tới Gmail của bạn."
+            ) : (
+              ""
+            ))}
         </p>
         <form hidden={!sent} onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div className="mx-auto grid max-w-[320px] grid-cols-6 gap-2">
@@ -246,7 +262,7 @@ export default function AuthPage() {
             disabled={code.length !== 6 || verifying || !sent}
             className="w-full rounded-full bg-[#163832] py-3.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#1e4d45] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
-            {verifying ? "Đang xác thực..." : "Xác Nhận"}
+            {verifying ? <ActionSkeleton label="Đang xác thực" /> : "Xác Nhận"}
           </button>
         </form>
         {(image || loadingImage) && (!sent || !retrySeconds) && (
@@ -255,14 +271,22 @@ export default function AuthPage() {
               Nhập 5 số trong ảnh để nhận OTP
             </label>
             <div className="my-2 flex items-center gap-2">
-              {image && (
-                <StoreImage
-                  alt="Ảnh xác nhận gồm 5 số"
-                  width={200}
-                  height={64}
-                  className="min-w-0 rounded-xl"
-                  src={image.image}
+              {loadingImage ? (
+                <span
+                  role="status"
+                  aria-label="Đang tải ảnh"
+                  className="h-16 w-[200px] rounded-xl bg-[#f0efec] motion-safe:animate-pulse"
                 />
+              ) : (
+                image && (
+                  <StoreImage
+                    alt="Ảnh xác nhận gồm 5 số"
+                    width={200}
+                    height={64}
+                    className="min-w-0 rounded-xl"
+                    src={image.image}
+                  />
+                )
               )}
               <button
                 type="button"
@@ -270,7 +294,7 @@ export default function AuthPage() {
                 className="shrink-0 text-sm underline"
                 onClick={() => void refreshImage()}
               >
-                {loadingImage ? "Đang tải…" : "Đổi ảnh"}
+                Đổi ảnh
               </button>
             </div>
             <input
@@ -278,7 +302,7 @@ export default function AuthPage() {
               autoComplete="off"
               inputMode="numeric"
               maxLength={5}
-              disabled={!image || sending}
+              disabled={!image || sending || loadingImage}
               value={captcha}
               onChange={(e) => setCaptcha(e.target.value.replace(/\D/g, ""))}
               className="w-full rounded-xl border border-[#e6e1d8] p-3 text-center tracking-widest"
@@ -298,13 +322,15 @@ export default function AuthPage() {
           onClick={() => void sendCode(true)}
           className="mt-4 w-full rounded-full bg-[#163832] py-3 text-center text-sm font-semibold text-white disabled:opacity-50"
         >
-          {sending
-            ? "Đang Gửi Mã"
-            : retrySeconds > 0
-              ? `Gửi Lại Mã Sau ${retrySeconds}s`
-              : sent
-                ? "Gửi Lại Mã"
-                : "Gửi Mã Đăng Nhập"}
+          {sending ? (
+            <ActionSkeleton label="Đang gửi mã" />
+          ) : retrySeconds > 0 ? (
+            `Gửi Lại Mã Sau ${retrySeconds}s`
+          ) : sent ? (
+            "Gửi Lại Mã"
+          ) : (
+            "Gửi Mã Đăng Nhập"
+          )}
         </button>
       </div>
       <footer className="fixed inset-x-0 bottom-0 flex h-16 items-center justify-center">

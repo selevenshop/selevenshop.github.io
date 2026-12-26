@@ -1,3 +1,4 @@
+import { AuthSkeleton, ShopSkeleton } from "@/components/shop/ShopSkeleton";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { usePathname } from "./navigation";
@@ -124,9 +125,15 @@ function Root() {
         <React.Suspense
           key={path === "/shop" || path.startsWith("/shop/") ? "/shop" : path}
           fallback={
-            <p role="status" className="p-8">
-              Đang tải…
-            </p>
+            path === "/auth" ? (
+              <AuthSkeleton />
+            ) : path === "/shop" || path.startsWith("/shop/") ? (
+              <ShopSkeleton path={path} />
+            ) : (
+              <p role="status" className="p-8">
+                Đang tải…
+              </p>
+            )
           }
         >
           {route(path)}

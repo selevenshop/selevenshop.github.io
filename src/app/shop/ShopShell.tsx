@@ -1,5 +1,7 @@
 "use client";
 
+import { ShopContentSkeleton, ShopSkeleton } from "@/components/shop/ShopSkeleton";
+
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -204,11 +206,7 @@ export default function ShopLayout({
   };
 
   if (!authorized) {
-    return (
-      <div role="status" className="grid min-h-dvh place-items-center bg-[#fdf7ee] text-sm text-[#163832]">
-        Đang kiểm tra phiên đăng nhập…
-      </div>
-    );
+    return <ShopSkeleton path={pathname} />;
   }
 
   const activeIndex = Math.max(
@@ -338,7 +336,7 @@ export default function ShopLayout({
         </header>
 
         <div className="min-h-0 flex-1 overflow-hidden px-4 pt-2 pb-6 md:px-6 lg:px-8 lg:pb-8">
-          <Suspense fallback={<p role="status" className="p-6 text-sm text-[#526b66]">Đang tải…</p>}>
+          <Suspense fallback={<ShopContentSkeleton path={pathname} />}>
             {children}
           </Suspense>
         </div>

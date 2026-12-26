@@ -256,7 +256,7 @@ export function SanPhamView({
                 {[0, 1, 2, 3, 4].map((idx) => (
                   <div
                     key={idx}
-                    className="h-[40px] w-24 flex-shrink-0 animate-pulse rounded-full bg-[#f0efec]"
+                    className="h-[40px] w-24 flex-shrink-0 motion-safe:animate-pulse rounded-full bg-[#f0efec]"
                   />
                 ))}
               </>
@@ -309,7 +309,7 @@ export function SanPhamView({
               {[0, 1, 2].map((idx) => (
                 <div
                   key={idx}
-                  className="h-9 w-28 flex-shrink-0 animate-pulse rounded-full bg-[#f0efec]"
+                  className="h-9 w-28 flex-shrink-0 motion-safe:animate-pulse rounded-full bg-[#f0efec]"
                 />
               ))}
             </>
@@ -357,7 +357,7 @@ export function SanPhamView({
                 {[0, 1, 2].map((idx) => (
                   <div
                     key={idx}
-                    className="h-10 w-full animate-pulse rounded-xl bg-[#f0efec]"
+                    className="h-10 w-full motion-safe:animate-pulse rounded-xl bg-[#f0efec]"
                   />
                 ))}
               </>
@@ -413,7 +413,7 @@ export function SanPhamView({
             {[0, 1, 2, 3, 4].map((idx) => (
               <div
                 key={idx}
-                className="flex animate-pulse items-start justify-between gap-4 px-4 py-3.5 md:px-6"
+                className="flex motion-safe:animate-pulse items-start justify-between gap-4 px-4 py-3.5 md:px-6"
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:gap-8">
                   <div className="flex min-w-0 items-start gap-3.5 sm:w-[240px] sm:flex-shrink-0">

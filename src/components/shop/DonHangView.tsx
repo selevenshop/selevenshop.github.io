@@ -12,7 +12,6 @@ import {
   RefreshCw,
   Search,
   X,
-  Loader2,
 } from "lucide-react";
 import { formatPrice as money } from "@/data/products";
 import { getReceiptAmounts } from "@/lib/order-receipt";
@@ -29,9 +28,9 @@ import {
 } from "@/lib/shop-orders-cache";
 import { OrderEditor, orderTime } from "./OrderEditor";
 
+import { ListSkeleton, orderGrid as grid } from "./ShopSkeleton";
+
 const icons = [ClipboardList, Truck, PackageCheck, Wallet];
-const grid =
-  "grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-[.78fr_1.55fr_1.12fr_1.18fr_1.45fr] md:gap-x-3 xl:gap-x-5";
 const muted = "text-xs font-medium leading-5 text-[#627873]";
 function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
   const { orderId, receipt, billUrl } = item;
@@ -325,13 +324,7 @@ export function DonHangView() {
               {error}
             </p>
           ) : !data ? (
-            <div
-              className="grid place-items-center p-12"
-              role="status"
-              aria-label="Đang tải đơn"
-            >
-              <Loader2 className="animate-spin" />
-            </div>
+            <ListSkeleton orders />
           ) : data.orders.length ? (
             data.orders.map((item) => (
               <OrderRow
@@ -351,7 +344,17 @@ export function DonHangView() {
         </div>
       </div>
       <footer className="flex h-12 shrink-0 items-center justify-between border-t border-[#f0efec] px-5 text-xs font-semibold text-[#526b66]">
-        <span>{data ? data.total + " đơn hàng" : "Đang tải…"}</span>
+        {data ? (
+          <span>{data.total} đơn hàng</span>
+        ) : (
+          <span
+            className={
+              loading
+                ? "h-3 w-20 rounded-full bg-[#f0efec] motion-safe:animate-pulse"
+                : ""
+            }
+          />
+        )}
         <div className="flex items-center gap-3">
           <button
             aria-label="Trang trước"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, type ReactNode } from "react";
+import { ListSkeleton } from "./ShopSkeleton";
 import { Check, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import {
   formatPrice as money,
@@ -254,8 +255,8 @@ function LineEditor({
               <Plus size={16} />
               Nhập sản phẩm ngoài danh sách
             </button>
-            {isFetching ? (
-              <p role="status">Đang tải kho…</p>
+            {isFetching && !products.length ? (
+              <ListSkeleton />
             ) : matches.length === 0 ? (
               <p>Không tìm thấy sản phẩm.</p>
             ) : (
