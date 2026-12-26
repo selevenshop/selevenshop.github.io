@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ClipboardList,
   Truck,
+  Package,
   PackageCheck,
   Wallet,
   RefreshCw,
@@ -32,6 +33,7 @@ import { ListSkeleton, orderGrid as grid } from "./ShopSkeleton";
 
 const icons = [ClipboardList, Truck, PackageCheck, Wallet];
 const muted = "text-xs font-medium leading-5 text-[#627873]";
+const amountRow = muted + " flex items-start gap-1.5";
 function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
   const { orderId, receipt, billUrl } = item;
   const o = receipt?.order;
@@ -81,16 +83,30 @@ function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
         {o && amounts ? (
           <>
             {o.items.map((line, i) => (
-              <div key={i} className="font-semibold">
-                {money(line.subtotal)}
-                {o.items.length > 1 && (
-                  <span className={muted}> · {line.option || line.title}</span>
-                )}
+              <div key={i} className={amountRow}>
+                <Package
+                  size={14}
+                  className="mt-[3px] shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  <span className="sr-only">Tiền hàng </span>
+                  {money(line.subtotal)}
+                  {o.items.length > 1 && ` · ${line.option || line.title}`}
+                </span>
               </div>
             ))}
-            <p className={muted}>Ship {money(o.shippingFee)}</p>
-            <div className="font-bold">
-              <span className="block text-xs">Tổng Thanh Toán</span>
+            <p className={amountRow}>
+              <Truck
+                size={14}
+                className="mt-[3px] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="sr-only">Phí vận chuyển </span>
+              {money(o.shippingFee)}
+            </p>
+            <div className="pl-5 font-bold">
+              <span className="sr-only">Tổng thanh toán </span>
               {money(o.totalAmount)}
             </div>
           </>
