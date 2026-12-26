@@ -302,13 +302,13 @@ export default function ShopLayout({
             {currentItem.label}
           </h1>
           <div className="flex items-center gap-2">
-            {pathname.startsWith("/shop/san-pham") && (
+            {activeIndex !== 2 && (
               <button
                 type="button"
                 onClick={() =>
-                  window.dispatchEvent(new CustomEvent("shop:add-product"))
+                  window.dispatchEvent(new CustomEvent(activeIndex === 0 ? "shop:add-order" : "shop:add-product"))
                 }
-                aria-label="Thêm mới"
+                aria-label={activeIndex === 0 ? "Thêm đơn hàng" : "Thêm mới"}
                 title="Thêm mới"
                 className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1a1a1a] text-white transition-colors hover:bg-black/85 cursor-pointer"
               >

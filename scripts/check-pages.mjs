@@ -297,3 +297,184 @@ for (const item of [...page.orders, ...sparse.orders])
 console.log(
   "Web app catalog, mutations, locks, pagination and receipt batching passed",
 );
+
+// Exercise admin writes through the production dispatch and mocked Sheets ranges.
+const sessionId = "9".repeat(32);
+props.set("SHOP_SESSIONS", JSON.stringify({ [sessionId]: Date.now() + 60000 }));
+app.SpreadsheetApp.newRichTextValue = () => ({
+  setText: (value) => ({ build: () => value }),
+});
+app.SpreadsheetApp.flush = () => {};
+const readRange = books.Order.getRange;
+books.Order.getRange = (r, c, n, w) => ({
+  ...readRange(r, c, n, w),
+  getRichTextValues() {
+    return [rows[r - 2].row];
+  },
+  setRichTextValues([values]) {
+    rows[r - 2] = { row: values };
+    return this;
+  },
+  setWrap() {
+    return this;
+  },
+  setVerticalAlignment() {
+    return this;
+  },
+  setNotes([notes]) {
+    rows[r - 2].receipt = JSON.parse(
+      notes
+        .filter(Boolean)
+        .map((s) => s.slice("SELEVEN_RECEIPT_V1:".length))
+        .join(""),
+    );
+    return this;
+  },
+});
+const draft = {
+  orderId: "Z7Y6X5W4",
+  stage: "Đang Xử Lí",
+  customerName: "Test",
+  phone: "0000000000",
+  address: "Test",
+  note: "Test",
+  items: [
+    {
+      id: "1",
+      model: "demo",
+      title: "Mouse",
+      option: "Custom",
+      color: "Black",
+      warranty: "3 Tháng",
+      price: 220000,
+      quantity: 2,
+      subtotal: 1,
+    },
+  ],
+  paymentMethod: "COD",
+  shippingFee: 38000,
+  paidAmount: 38000,
+  billUrl: "https://drive.google.com/file/d/test/view",
+};
+const submit = (changes = {}, params = {}) =>
+  post({
+    pagesAction: "saveOrder",
+    sessionId,
+    draft: { ...draft, ...changes },
+    ...params,
+  });
+const list = (stage) =>
+  post({ pagesAction: "orders", sessionId, stage, query: "Mouse" });
+assert.equal(submit({}, { sessionId: "" }).status, 401);
+assert.equal(submit({ paidAmount: -1 }).ok, false);
+assert.equal(submit({ billUrl: "https://example.invalid/" }).ok, false);
+assert.equal(submit().ok, true);
+assert.equal(submit().status, 409);
+const existing = list("Đang Xử Lí").orders[0];
+assert.equal(existing.receipt.order.totalAmount, 478000);
+assert.equal(existing.receipt.order.items[0].subtotal, 440000);
+assert.equal(existing.billUrl, draft.billUrl);
+assert.equal(existing.receipt.admin, undefined);
+const lookup = post({ pagesAction: "lookup", orderId: draft.orderId });
+assert.equal(lookup.ok, true);
+assert.equal(JSON.stringify(lookup).includes("drive.google.com"), false);
+const authLookup = post({
+  action: "getOrderReceipt",
+  secret,
+  orderId: draft.orderId,
+  authorized: true,
+});
+assert.equal(authLookup.receipt.admin, undefined);
+productData[1][3] = "999999";
+const editing = { originalId: draft.orderId, version: existing.version };
+assert.equal(
+  submit(
+    {
+      stage: "Đang Vận Chuyển",
+      paymentMethod: "Thanh Toán Một Phần",
+      paidAmount: 100000,
+      createdAt: "2000",
+    },
+    editing,
+  ).ok,
+  true,
+);
+assert.equal(submit({}, editing).status, 409);
+assert.equal(list("Đang Xử Lí").total, 0);
+const edited = list("Đang Vận Chuyển").orders[0];
+assert.equal(edited.receipt.order.createdAt, existing.receipt.order.createdAt);
+assert.equal(edited.receipt.order.items[0].price, 220000);
+assert.equal(edited.receipt.order.paidAmount, 100000);
+const renamed = "X9X8X7X6";
+assert.equal(
+  submit(
+    { stage: "Đã Giao", orderId: renamed },
+    { ...editing, version: edited.version },
+  ).ok,
+  true,
+);
+assert.equal(submit().status, 409);
+assert.equal(list("Đã Giao").orders[0].orderId, renamed);
+assert.equal(post({ pagesAction: "lookup", orderId: draft.orderId }).ok, false);
+console.log(
+  "Order editing, conflict checks, status filters, snapshots and private bill links passed",
+);
+
+const files = [];
+app.Utilities.base64Decode = (data) => Array.from(Buffer.from(data, "base64"));
+app.Utilities.newBlob = (bytes, type, name) => ({ bytes, type, name });
+app.Drive = {
+  Files: {
+    create: (meta, blob) => {
+      files.push({ meta, blob });
+      return { id: "fake-file-" + files.length };
+    },
+  },
+};
+const bill = Buffer.from([
+  255,
+  216,
+  255,
+  ...Array(150).fill(0),
+  255,
+  217,
+]).toString("base64");
+const billDraft = { orderId: "X4Y3X2Z1", billUrl: "" };
+assert.equal(submit(billDraft, { bill: "bad" }).status, 422);
+assert.equal(files.length, 0);
+assert.equal(submit(billDraft, { bill }).ok, true);
+assert.equal(files.length, 2);
+assert.equal(files[1].meta.parents[0], "fake-file-1");
+assert.equal(
+  list("Đang Xử Lí").orders[0].billUrl,
+  "https://drive.google.com/file/d/fake-file-2/view",
+);
+assert.equal(
+  JSON.stringify(
+    post({ pagesAction: "lookup", orderId: billDraft.orderId }),
+  ).includes("fake-file"),
+  false,
+);
+assert.equal(JSON.stringify(rows.at(-1)).includes(bill), false);
+productData[1] = ["1", "demo", "Test", "150", "", '[{"name":"Blue"}]'];
+cache.clear();
+const newOrder = post({ pagesAction: "order", order: { ...order, bill } });
+assert.equal(newOrder.ok, true);
+assert.equal(files.length, 3);
+assert.equal(
+  rows.at(-1).receipt.admin.billUrl,
+  "https://drive.google.com/file/d/fake-file-3/view",
+);
+assert.equal(
+  JSON.stringify(
+    post({
+      pagesAction: "lookup",
+      orderId: newOrder.orderId,
+      accessToken: newOrder.accessToken,
+    }),
+  ).includes("fake-file"),
+  false,
+);
+console.log(
+  "Storefront and admin uploads, private Drive links and invalid bill rejection passed",
+);

@@ -58,14 +58,15 @@ export function getReceiptAmounts(receipt: OrderReceipt) {
   const { order } = receipt;
   const itemTotal = order.items.reduce((sum, item) => sum + item.subtotal, 0);
   const isCOD = order.paymentMethod === "COD";
+  const paid = order.paidAmount ?? (isCOD ? order.shippingFee : order.totalAmount);
   return {
     itemTotal,
     shippingFee: order.shippingFee,
     total: order.totalAmount,
     isCOD,
-    deposit: isCOD ? order.shippingFee : 0,
-    dueOnDelivery: isCOD ? itemTotal : 0,
-    transferAmount: isCOD ? 0 : order.totalAmount,
+    deposit: isCOD ? paid : 0,
+    dueOnDelivery: order.totalAmount - paid,
+    transferAmount: isCOD ? 0 : paid,
     // The current checkout has no bank reconciliation. Selected receipts
     // represent a customer-reported transfer, never independently verified.
     receiptSelected: receipt.receiptSelected,

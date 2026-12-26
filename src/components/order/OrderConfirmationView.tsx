@@ -55,7 +55,7 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
       const updated = { ...data.receipt, accessToken: data.accessToken };
       // The old browser snapshot retains its exact product images if an
       // order predates structured server storage.
-      const merged = cached ? { ...cached, accessToken: data.accessToken } : updated;
+      const merged = cached && updated.redacted ? { ...cached, accessToken: data.accessToken } : updated;
       if (!merged.redacted) rememberOrderReceipt(merged);
       setReceipt(merged);
     }).catch(() => {
@@ -88,7 +88,7 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
                 <CheckCircle2 className="h-8 w-8" />
               </div>
             )}
-            <h1 className="text-2xl font-bold tracking-tight text-[#1a1a1a] md:text-3xl">Đơn Hàng Đang Xử Lí</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#1a1a1a] md:text-3xl">Đơn Hàng {receipt.order.stage ?? "Đang Xử Lí"}</h1>
             {!embedded && (
               <>
                 <div className="mt-4 inline-flex max-w-full flex-wrap items-center justify-center gap-2">
@@ -142,14 +142,14 @@ function OrderReceiptDetails({ receipt }: { receipt: OrderReceipt }) {
               <MoneyRow label="Tiền Hàng" value={amounts.itemTotal} />
               <MoneyRow label="Phí Ship" value={amounts.shippingFee} />
               <MoneyRow label="Tổng Thanh Toán" value={amounts.total} strong />
-              <div className="flex justify-between gap-3 border-t border-[#e5e5e3] pt-3 text-sm text-[#666666]"><dt>Hình Thức Thanh Toán</dt><dd className="font-semibold text-[#1a1a1a]">{amounts.isCOD ? "COD" : "Chuyển Khoản"}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-[#e5e5e3] pt-3 text-sm text-[#666666]"><dt>Hình Thức Thanh Toán</dt><dd className="font-semibold text-[#1a1a1a]">{receipt.order.paymentMethod ?? "Chuyển Khoản"}</dd></div>
               {amounts.isCOD ? (
                 <>
                   {amounts.deposit > 0 && <MoneyRow label="Tiền Cọc Đã Chuyển" value={amounts.deposit} red />}
                   <MoneyRow label="Thanh Toán Khi Nhận Hàng" value={amounts.dueOnDelivery} strong />
                 </>
               ) : (
-                <MoneyRow label="Đã Thanh Toán" value={amounts.transferAmount} strong />
+                <><MoneyRow label="Đã Thanh Toán" value={amounts.transferAmount} strong />{amounts.dueOnDelivery > 0 && <MoneyRow label="Còn Lại" value={amounts.dueOnDelivery} red />}</>
               )}
             </dl>
       </section>

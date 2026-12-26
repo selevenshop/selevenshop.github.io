@@ -77,6 +77,8 @@ export async function POST(request: NextRequest) {
           shippingFee: receipt.order.shippingFee,
           currency: receipt.order.currency,
           paymentMethod: receipt.order.paymentMethod,
+          paidAmount: receipt.order.paidAmount,
+          stage: receipt.order.stage,
         },
         products: receipt.products,
         receiptSelected: receipt.receiptSelected,

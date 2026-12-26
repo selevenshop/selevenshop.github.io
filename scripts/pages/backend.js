@@ -1,4 +1,5 @@
 // Called under the same script lock as the Google Sheet writes.
+import { draftError, snapshotOrder } from "../../src/lib/shop-orders";
 import { parseCatalog } from "../../src/lib/product-catalog";
 import { validatedOrder } from "../../src/lib/validate-order";
 import { legacyOrderReceipt } from "../../src/lib/legacy-order-receipt";
@@ -137,6 +138,10 @@ function orderRequest(raw, catalog) {
   for (let i = 0; i < 8; i += 2)
     orderId +=
       String.fromCharCode(65 + (bytes[i] % 26)) + String(bytes[i + 1] % 10);
+  return orderRecord(orderId, order);
+}
+
+function orderRecord(orderId, order) {
   const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " ₫";
   const lines = order.items
     .map((i) =>
@@ -147,13 +152,17 @@ function orderRequest(raw, catalog) {
       ].join("\n"),
     )
     .join("\n\n");
+  const paid =
+    order.paidAmount ??
+    (order.paymentMethod === "COD" ? order.shippingFee : order.totalAmount);
   const payment =
-    order.paymentMethod === "COD"
-      ? "COD\nThu khi nhận hàng: " +
-        money(order.totalAmount - order.shippingFee) +
+    order.paymentMethod === "Chuyển Khoản"
+      ? "Chuyển khoản\nTổng tiền chuyển khoản: " + money(paid)
+      : order.paymentMethod +
+        "\nThu khi nhận hàng: " +
+        money(order.totalAmount - paid) +
         "\nTiền cọc: " +
-        money(order.shippingFee)
-      : "Chuyển khoản\nTổng tiền chuyển khoản: " + money(order.totalAmount);
+        money(paid);
   const row = [
     orderId,
     lines +
@@ -161,7 +170,7 @@ function orderRequest(raw, catalog) {
       money(order.shippingFee) +
       "\nTổng thanh toán: " +
       money(order.totalAmount),
-    payment,
+    order.stage ? payment + "\nTrạng thái: " + order.stage : payment,
     [order.customerName, order.phone, order.address].join("\n"),
     order.note || "",
   ];
@@ -218,6 +227,8 @@ function lookup(ss, b, secret, catalog) {
         shippingFee,
         currency,
         paymentMethod,
+        paidAmount: receipt.order.paidAmount,
+        stage: receipt.order.stage,
       },
     },
   };
@@ -255,13 +266,20 @@ export function dispatch(ss, body, secret, write, csv) {
     const cache = CacheService.getScriptCache();
     const key = "pages-public-search:" + action;
     const count = Number(cache.get(key) || 0);
-    if (count >= (action === "byPhone" ? 30 : 90)) return fail("Vui lòng thử lại sau.", 429);
+    if (count >= (action === "byPhone" ? 30 : 90))
+      return fail("Vui lòng thử lại sau.", 429);
     cache.put(key, String(count + 1), 60);
     if (action === "lookup") return lookup(ss, body, secret, catalog);
-    if (typeof body.phone !== "string" || !/^0[0-9]{9}$/.test(body.phone)) return fail("Số điện thoại không hợp lệ.");
+    if (typeof body.phone !== "string" || !/^0[0-9]{9}$/.test(body.phone))
+      return fail("Số điện thoại không hợp lệ.");
     const result = read(listOrderIdsByPhone(ss, { secret, phone: body.phone }));
     if (!result.ok || !Array.isArray(result.orderIds)) return fail();
-    return { ok: true, orders: result.orderIds.filter(id => /^([A-Z][0-9]){4}$/.test(id)).map(orderId => ({ orderId })) };
+    return {
+      ok: true,
+      orders: result.orderIds
+        .filter((id) => /^([A-Z][0-9]){4}$/.test(id))
+        .map((orderId) => ({ orderId })),
+    };
   }
   if (action === "order") {
     const limiter = CacheService.getScriptCache();
@@ -274,7 +292,8 @@ export function dispatch(ss, body, secret, write, csv) {
     if (cache.get(k)) return fail("Vui lòng chờ trước khi đặt lại.", 429);
     cache.put(k, "1", 30);
     limiter.put("pages-orders-minute", String(count + 1), 60);
-    const r = read(write({ ...o, secret }));
+    const r = read(write({ ...o, secret, bill: body.order.bill }));
+    if (!r.ok && r.message) return fail(r.message, r.status);
     if (!r.ok || r.orderId !== o.row[0]) return fail();
     return {
       ok: true,
@@ -302,9 +321,40 @@ export function dispatch(ss, body, secret, write, csv) {
       ).ok,
     };
   if (action === "inventory") return { ok: true, products: catalog(true) };
+  if (action === "saveOrder") {
+    const { draft, originalId, version } = body;
+    const invalid = draftError(draft);
+    if (invalid) return fail(invalid);
+    if (
+      originalId != null &&
+      (typeof originalId !== "string" || !/^([A-Z][0-9]){4}$/.test(originalId))
+    )
+      return fail("Mã đơn gốc không hợp lệ.");
+    const record = orderRecord(
+      draft.orderId,
+      snapshotOrder(draft, new Date().toISOString()),
+    );
+    if (!record) return fail("Đơn hàng quá dài hoặc không hợp lệ.");
+    return read(
+      write({
+        ...record,
+        secret,
+        action: "saveOrder",
+        originalId,
+        version,
+        billUrl: draft.billUrl,
+        bill: body.bill,
+      }),
+    );
+  }
   if (action === "orders") {
     const page = read(
-      listShopOrders(ss, { secret, page: body.page, query: body.query }),
+      listShopOrders(ss, {
+        secret,
+        page: body.page,
+        query: body.query,
+        stage: body.stage,
+      }),
     );
     if (!page.ok) return fail();
     let products;

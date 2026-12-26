@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartContext";
 import { Price } from "@/components/ui/Price";
+import { encodeBill } from "@/lib/order-bill";
 import { submitOrderToGoogleSheet, type OrderPayload } from "@/lib/order-submission";
 import { rememberOrderReceipt, isOrderId } from "@/lib/order-receipt";
 import { OrderProductLine } from "@/components/order/OrderProductLine";
@@ -311,7 +312,7 @@ export function CheckoutView() {
         paymentMethod: paymentMethod === "transfer" ? "Chuyển Khoản" : "COD",
         receiptSelected: Boolean(receiptFile),
       };
-      const result = await submitOrderToGoogleSheet(payload);
+      const result = await submitOrderToGoogleSheet(payload, await encodeBill(receiptFile));
       if (!result.ok || !isOrderId(result.orderId)) {
         throw new Error("Invalid order confirmation.");
       }
@@ -333,8 +334,8 @@ export function CheckoutView() {
         // Ignore inaccessible browser storage.
       }
       router.replace(`/checkout=${encodeURIComponent(orderId)}`);
-    } catch {
-      setError("Không thể gửi đơn hàng lúc này. Vui lòng thử lại sau.");
+    } catch (err) {
+      setError(err instanceof Error && /bill/i.test(err.message) ? err.message : "Không thể gửi đơn hàng lúc này. Vui lòng thử lại sau.");
     } finally {
       setSubmitting(false);
     }
@@ -877,6 +878,7 @@ export function CheckoutView() {
             </div>
 
             <footer className="flex-shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-6 sm:pt-3">
+              {error && <p role="alert" className="mb-2 text-center text-sm text-red-600">{error}</p>}
               {receiptError && (
                 <p role="alert" className="mb-2 text-center text-[13px] font-medium text-red-600">
                   {paymentMethod === "transfer"

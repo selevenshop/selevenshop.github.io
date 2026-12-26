@@ -36,6 +36,7 @@ function lookupOrderReceipt(ss, request) {
     const json = range.getNotes()[0].filter(note => note.startsWith(RECEIPT_NOTE_PREFIX)).map(note => note.slice(RECEIPT_NOTE_PREFIX.length)).join("");
     if (json) { const parsed = JSON.parse(json); if (parsed.orderId === request.orderId) receipt = parsed; }
   } catch (error) {}
+  if(receipt)delete receipt.admin;
   return jsonOutput({ok: true, row: row, receipt: receipt});
 }
 
@@ -89,7 +90,9 @@ function listShopOrders(ss, request) {
   for (let i=rows.length-1; i>=0; i--) {
     const row=rows[i];
     if (!/^([A-Z][0-9]){4}$/.test(row[0])) continue;
-    if (query && ![row[0],row[3]].some(value=>String(value).toLowerCase().includes(query))) continue;
+    const stage = String(row[2]).split("\nTrạng thái: ")[1] || "Đang Xử Lí";
+    if (request.stage && stage !== request.stage) continue;
+    if (query && ![row[0],row[1],row[3],row[4]].some(value=>String(value).toLowerCase().includes(query))) continue;
     ids.push(i);
   }
   const selected = ids.slice((page-1)*pageSize,page*pageSize);
@@ -112,7 +115,10 @@ function listShopOrders(ss, request) {
       const json=notes.filter(note=>note.startsWith(RECEIPT_NOTE_PREFIX)).map(note=>note.slice(RECEIPT_NOTE_PREFIX.length)).join("");
       if (json) { const parsed=JSON.parse(json); if (parsed.orderId===row[0]) receipt=parsed; }
     } catch (error) {}
-    return {row:row,receipt:receipt};
+    const version=receipt?.admin?.version || "";
+    const billUrl=receipt?.admin?.billUrl || "";
+    if(receipt)delete receipt.admin;
+    return {row,receipt,version,billUrl};
   });
   return jsonOutput({ok:true, orders:orders, total:ids.length, page:page, pageSize:pageSize});
 }

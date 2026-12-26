@@ -1,112 +1,384 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Loader2, RefreshCw, Search } from "lucide-react";
-import { OrderProductLine } from "@/components/order/OrderProductLine";
-import { Price } from "@/components/ui/Price";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Truck,
+  PackageCheck,
+  Wallet,
+  RefreshCw,
+  Search,
+  X,
+  Loader2,
+} from "lucide-react";
+import { formatPrice as money } from "@/data/products";
 import { getReceiptAmounts } from "@/lib/order-receipt";
-import { clearShopOrderCache, isFreshShopOrderPage, readCachedShopOrders, rememberCachedShopOrders, shopOrdersCacheKey, SHOP_ORDERS_REFRESH_MS, type ShopOrderPage, type ShopOrder } from "@/lib/shop-orders-cache";
+import { stages, validBill, type Stage } from "@/lib/shop-orders";
+import {
+  clearShopOrderCache,
+  isFreshShopOrderPage,
+  readCachedShopOrders,
+  rememberCachedShopOrders,
+  shopOrdersCacheKey,
+  SHOP_ORDERS_REFRESH_MS,
+  type ShopOrderPage,
+  type ShopOrder,
+} from "@/lib/shop-orders-cache";
+import { OrderEditor, orderTime } from "./OrderEditor";
 
-const fieldClass = "w-full rounded-full border border-[#e6e1d8] bg-white px-4 py-3 text-sm text-[#163832]";
+const icons = [ClipboardList, Truck, PackageCheck, Wallet];
+const grid =
+  "grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-[.78fr_1.55fr_1.12fr_1.18fr_1.45fr] md:gap-x-3 xl:gap-x-5";
+const muted = "text-xs font-medium leading-5 text-[#627873]";
+function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
+  const { orderId, receipt, billUrl } = item;
+  const o = receipt?.order;
+  const amounts = receipt && getReceiptAmounts(receipt);
+  const [name, phone, ...address] = item.row[3].split("\n");
+  const cod = o?.paymentMethod === "COD";
+  const partial = o?.paymentMethod === "Thanh Toán Một Phần";
+  return (
+    <div
+      className={
+        grid +
+        " relative cursor-pointer border-b border-[#f0efec] px-4 py-4 text-[13px] leading-5 text-[#163832] hover:bg-[#faf9f6] focus-within:bg-[#faf9f6] sm:px-5 xl:text-sm [&>*]:min-w-0 [&>*]:wrap-anywhere"
+      }
+      onClick={onEdit}
+    >
+      <div className="col-span-2 flex items-center justify-between md:col-span-1 md:block">
+        <button
+          type="button"
+          className="cursor-pointer font-bold tracking-wide"
+          aria-label={"Sửa đơn " + orderId}
+        >
+          {orderId}
+        </button>
+        <div className={muted}>{orderTime(o?.createdAt)}</div>
+      </div>
+      <div className="col-span-2 space-y-3 md:col-span-1">
+        {o ? (
+          o.items.map((line, i) => (
+            <div key={i}>
+              <p className="font-bold">
+                {line.title}{" "}
+                <span className="font-semibold">× {line.quantity}</span>
+              </p>
+              <p className={muted}>
+                {[line.color, line.option, line.warranty]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <p className="font-semibold tabular-nums">{money(line.price)}</p>
+            </div>
+          ))
+        ) : (
+          <p className="whitespace-pre-line">{item.row[1]}</p>
+        )}
+      </div>
+      <div className="space-y-1 tabular-nums">
+        {o && amounts ? (
+          <>
+            {o.items.map((line, i) => (
+              <div key={i} className="font-semibold">
+                {money(line.subtotal)}
+                {o.items.length > 1 && (
+                  <span className={muted}> · {line.option || line.title}</span>
+                )}
+              </div>
+            ))}
+            <p className={muted}>Ship {money(o.shippingFee)}</p>
+            <div className="font-bold">
+              <span className="block text-xs">Tổng Thanh Toán</span>
+              {money(o.totalAmount)}
+            </div>
+          </>
+        ) : (
+          <span>—</span>
+        )}
+      </div>
+      <div className="space-y-1 tabular-nums">
+        {o && amounts ? (
+          <>
+            <p className="font-semibold">{o.paymentMethod}</p>
+            <p className="font-semibold text-emerald-700">
+              {cod ? "Cọc " : "Đã trả "}
+              {money(cod ? amounts.deposit : amounts.transferAmount)}
+            </p>
+            {(cod || partial) && (
+              <p className="font-semibold text-red-600">
+                Còn {money(amounts.dueOnDelivery)}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="whitespace-pre-line">{item.row[2]}</p>
+        )}
+        {billUrl && validBill(billUrl) ? (
+          <a
+            href={billUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-block font-semibold text-blue-600 underline underline-offset-2"
+          >
+            {cod ? "Bill Cọc" : "Bill Chuyển Khoản"}
+          </a>
+        ) : (
+          <span className={muted}>Chưa có bill</span>
+        )}
+      </div>
+      <div className="col-span-2 md:col-span-1">
+        <p className="font-bold">{o?.customerName || name}</p>
+        <p className="font-semibold">{o?.phone || phone}</p>
+        <p className={muted}>{o?.address || address.join(", ")}</p>
+        <p className="whitespace-pre-line text-red-600">
+          {o?.note || item.row[4]}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function DonHangView() {
-  const [authorized, setAuthorized] = useState<boolean | null>(null);
   const router = useRouter();
-  const [error, setError] = useState("");
-  const [orders, setOrders] = useState<ShopOrder[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [refreshAt, setRefreshAt] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
+  const [stage, setStage] = useState<Stage>(stages[0]);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<{ key: string; data: ShopOrderPage }>();
+  const [error, setError] = useState("");
+  const [revision, refresh] = useState(0);
+  const [editor, setEditor] = useState<ShopOrder | null | undefined>();
+  const [loading, setLoading] = useState(true);
+  const key = shopOrdersCacheKey(page, query, stage);
+  const data = result?.key === key ? result.data : undefined;
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   useEffect(() => {
-    fetch("/api/shop/session", { cache: "no-store" }).then(r => r.json())
-      .then(data => setAuthorized(data.authorized === true)).catch(() => setAuthorized(false));
+    const create = () => setEditor(null);
+    window.addEventListener("shop:add-order", create);
+    return () => window.removeEventListener("shop:add-order", create);
   }, []);
-  const reload = useCallback(async (force = false, signal?: AbortSignal) => {
-    if (!authorized) return;
-    const key = shopOrdersCacheKey(page, query);
-    const apply = (data: ShopOrderPage) => {
-      setOrders(data.orders); setTotal(data.total); setPageSize(data.pageSize);
-      setRefreshAt(data.loadedAt + SHOP_ORDERS_REFRESH_MS);
-    };
-    if (force) clearShopOrderCache();
-    const cached = readCachedShopOrders(key);
-    setError("");
-    if (!force && isFreshShopOrderPage(cached)) { apply(cached); setLoading(false); return; }
-    setLoading(true);
-    try {
-      const res = await fetch("/api/shop/orders", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ page, query, refresh: force }), cache: "no-store", signal,
-      });
-      const data = await res.json();
-      if (signal?.aborted) return;
-      if (res.status === 401) { clearShopOrderCache(); setOrders([]); setAuthorized(false); return; }
-      if (!res.ok) throw new Error(data.message || "Không thể tải đơn hàng.");
-      rememberCachedShopOrders(key, data); apply(data);
-    } catch (e) {
-      if (!signal?.aborted) {
-        setError(e instanceof Error ? e.message : "Không thể tải đơn hàng.");
-        setRefreshAt(Date.now() + SHOP_ORDERS_REFRESH_MS);
+  useEffect(() => {
+    if (query === input.trim()) return;
+    const timer = setTimeout(() => {
+      setQuery(input.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [input, query]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      if (signal.aborted) return;
+      setLoading(true);
+      setError("");
+      try {
+        let value = readCachedShopOrders(key);
+        if (!isFreshShopOrderPage(value)) {
+          const res = await fetch("/api/shop/orders", {
+            method: "POST",
+            body: JSON.stringify({ page, query, stage }),
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            signal,
+          });
+          const json = await res.json();
+          if (signal.aborted) return;
+          if (res.status === 401) {
+            clearShopOrderCache();
+            router.replace("/auth");
+            return;
+          }
+          if (!res.ok || !Array.isArray(json.orders))
+            throw Error(json.message || "Không thể tải đơn hàng.");
+          value = { ...json, loadedAt: Date.now() } as ShopOrderPage;
+          rememberCachedShopOrders(key, value);
+        }
+        if (page > 1 && !value.orders.length) {
+          setPage(Math.max(1, Math.ceil(value.total / value.pageSize)));
+          return;
+        }
+        setResult({ key, data: value });
+        timer = setTimeout(
+          () => refresh((v) => v + 1),
+          Math.max(100, value.loadedAt + SHOP_ORDERS_REFRESH_MS - Date.now()),
+        );
+      } catch (e) {
+        if (!signal.aborted)
+          setError(e instanceof Error ? e.message : "Không thể kết nối.");
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
-    } finally { if (!signal?.aborted) setLoading(false); }
-  }, [authorized, page, query]);
-  useEffect(() => {
-    const controller = new AbortController();
-    queueMicrotask(() => { if (!controller.signal.aborted) void reload(false, controller.signal); });
-    return () => controller.abort();
-  }, [reload]);
-  useEffect(() => {
-    if (!authorized || !refreshAt) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => { void reload(true, controller.signal); }, Math.max(0, refreshAt - Date.now()));
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [authorized, refreshAt, reload]);
-  useEffect(() => { if (authorized === false) { clearShopOrderCache(); router.replace("/auth"); } }, [authorized, router]);
-  if (!authorized) return <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[#163832]" /></div>;
-  return <div className="h-full overflow-y-auto pb-4">
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <form onSubmit={e => { e.preventDefault(); setExpanded(null); setPage(1); if (query === input.trim() && page === 1) void reload(); else setQuery(input.trim()); }} className="relative w-full max-w-md">
-        <input className={fieldClass + " pr-12"} placeholder="Tìm mã đơn, tên hoặc số điện thoại" aria-label="Tìm đơn hàng" value={input} onChange={e => setInput(e.target.value)} />
-        <button className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-[#163832] text-white" aria-label="Tìm đơn hàng"><Search size={18}/></button>
-      </form>
-      <button type="button" onClick={() => void reload(true)} disabled={loading} className="flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-[#163832]" aria-label="Làm mới đơn hàng"><RefreshCw size={16} className={loading ? "animate-spin" : ""}/> Làm Mới</button>
-    </div>
-    <div className="overflow-hidden rounded-2xl bg-white text-sm text-[#163832]">
-      <div className="flex items-center justify-between border-b border-[#e6e1d8] px-5 py-4">
-        <h2 className="flex items-center gap-2 font-bold"><ClipboardList size={20}/> Danh Sách Đơn Hàng</h2><span className="rounded-full bg-[#f0efec] px-3 py-1 text-xs font-semibold">{total} đơn</span>
-      </div>
-      {error ? <div role="alert" className="p-6 text-center text-red-600">{error}</div> : loading ? <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin"/></div> : !orders.length ? <p className="p-8 text-center text-[#526b66]">Không tìm thấy đơn hàng.</p> : (
-        <div className="divide-y divide-[#e6e1d8]">
-          {orders.map(item => {
-            const r = item.receipt, customer = item.row[3]?.split(/\r?\n/) || [], isOpen = expanded === item.orderId;
-            const amounts = r && getReceiptAmounts(r);
-            return <div key={item.orderId}>
-              <button type="button" aria-expanded={isOpen} className="grid w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-4 text-left hover:bg-[#fdf7ee] sm:grid-cols-[minmax(92px,1fr)_minmax(100px,2fr)_1fr_auto]" onClick={() => setExpanded(isOpen ? null : item.orderId)}>
-                <span className="font-bold">{item.orderId}<span className="mt-1 block text-xs font-normal text-[#526b66]">{r?.order.createdAt ? new Date(r.order.createdAt).toLocaleDateString("vi-VN", {timeZone:"Asia/Ho_Chi_Minh"}) : ""}</span></span>
-                <span className="hidden min-w-0 sm:block"><span className="block truncate font-semibold">{r?.order.customerName || customer[0]}</span><span className="text-xs text-[#526b66]">{r?.order.phone || customer[1]}</span></span>
-                <span className="hidden sm:block"><span className="rounded-full bg-[#f0efec] px-2.5 py-1 text-xs font-semibold">{r?.order.paymentMethod || item.row[2]?.split("\n")[0]}</span></span>
-                <span className="flex items-center gap-3"><span className="font-bold">{amounts ? <Price value={amounts.total}/> : "Xem đơn"}</span><ChevronDown size={17} className={isOpen ? "rotate-180" : ""}/></span>
+    }
+    queueMicrotask(load);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [key, page, stage, query, revision, router]);
+
+  function reload() {
+    clearShopOrderCache();
+    refresh((v) => v + 1);
+  }
+  function saved(next: Stage) {
+    setEditor(undefined);
+    setStage(next);
+    setPage(1);
+    setInput("");
+    setQuery("");
+    setResult(undefined);
+    reload();
+  }
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-white text-[#163832]">
+      <div className="flex shrink-0 flex-col-reverse gap-2 border-b border-[#f0efec] px-3 pt-3 pb-2 sm:px-4 md:flex-row md:items-center md:justify-between">
+        <nav
+          aria-label="Trạng thái đơn hàng"
+          className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto"
+        >
+          {stages.map((label, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={stage === label}
+                onClick={(e) => {
+                  setStage(label);
+                  setPage(1);
+                  e.currentTarget.scrollIntoView({
+                    block: "nearest",
+                    inline: "nearest",
+                  });
+                }}
+                className={
+                  "flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-xs font-semibold transition-colors sm:h-10 sm:text-sm xl:px-4 " +
+                  (stage === label
+                    ? "bg-[#f0efec] text-[#163832]"
+                    : "text-[#83938f] hover:text-[#163832]")
+                }
+              >
+                <Icon size={17} />
+                {label}
               </button>
-              {isOpen && <div className="space-y-4 border-t border-[#e6e1d8] bg-[#fdf7ee]/50 px-5 py-4">
-                {r && amounts ? <>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-xl bg-white p-4"><h3 className="mb-3 font-bold">Thông Tin Đặt Hàng</h3><p className="font-semibold">{r.order.customerName}</p><p className="mt-1">{r.order.phone}</p><p className="mt-1">{r.order.address}</p>{r.order.note && <p className="mt-2 whitespace-pre-wrap text-[#526b66]">Ghi chú: {r.order.note}</p>}</div>
-                    <div className="rounded-xl bg-white p-4"><h3 className="mb-3 font-bold">Thông Tin Thanh Toán</h3><dl className="space-y-2"><div className="flex justify-between"><dt>Tiền Hàng</dt><dd><Price value={amounts.itemTotal}/></dd></div><div className="flex justify-between"><dt>Phí Ship</dt><dd><Price value={amounts.shippingFee}/></dd></div><div className="flex justify-between font-bold"><dt>Tổng Thanh Toán</dt><dd><Price value={amounts.total}/></dd></div><div className="flex justify-between border-t border-[#e6e1d8] pt-2"><dt>Hình Thức Thanh Toán</dt><dd>{r.order.paymentMethod}</dd></div>{amounts.isCOD && <><div className="flex justify-between"><dt>Tiền Cọc</dt><dd><Price value={amounts.deposit}/></dd></div><div className="flex justify-between"><dt>Thu Khi Nhận Hàng</dt><dd><Price value={amounts.dueOnDelivery}/></dd></div></>}</dl></div>
-                  </div>
-                  <div className="rounded-xl bg-white p-4"><h3 className="mb-3 font-bold">Chi Tiết Đơn Hàng</h3><ul className="divide-y divide-[#e6e1d8]">{r.products.map((product,i) => <li key={i} className="py-3"><OrderProductLine item={product}/></li>)}</ul></div>
-                </> : <div className="grid gap-3 md:grid-cols-2">{["Sản Phẩm","Hình Thức Thanh Toán","Thông Tin Khách Hàng","Ghi Chú"].map((label,i)=><div key={label} className="rounded-xl bg-white p-4"><h3 className="mb-2 font-bold">{label}</h3><p className="whitespace-pre-wrap">{item.row[i+1]}</p></div>)}</div>}
-              </div>}
-            </div>;
+            );
           })}
+        </nav>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-[#f7f7f5] px-3 focus-within:ring-1 focus-within:ring-[#4ba89b] md:w-48 xl:w-64">
+            <Search size={17} className="shrink-0 text-[#627873]" />
+            <input
+              aria-label="Tìm đơn hàng"
+              maxLength={100}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Mã đơn, tên, SĐT, sản phẩm"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            />
+            {input && (
+              <button
+                type="button"
+                aria-label="Xóa tìm kiếm"
+                onClick={() => setInput("")}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={reload}
+            className="grid size-9 cursor-pointer place-items-center rounded-full hover:bg-[#f0efec]"
+            aria-label="Làm mới đơn hàng"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          </button>
         </div>
+      </div>
+      <div key={key} className="min-h-0 flex-1 overflow-auto">
+        <div className="md:min-w-[850px]">
+          <div
+            className={
+              grid +
+              " sticky top-0 z-10 hidden border-b border-[#f0efec] bg-white px-5 py-3 text-xs font-semibold text-[#627873] md:grid"
+            }
+          >
+            {[
+              "Mã Đơn",
+              "Sản Phẩm",
+              "Thành Tiền",
+              "Thanh Toán",
+              "Khách Hàng",
+            ].map((t) => (
+              <span key={t}>{t}</span>
+            ))}
+          </div>
+          {error ? (
+            <p role="alert" className="p-8 text-center text-sm text-red-600">
+              {error}
+            </p>
+          ) : !data ? (
+            <div
+              className="grid place-items-center p-12"
+              role="status"
+              aria-label="Đang tải đơn"
+            >
+              <Loader2 className="animate-spin" />
+            </div>
+          ) : data.orders.length ? (
+            data.orders.map((item) => (
+              <OrderRow
+                key={item.orderId}
+                item={item}
+                onEdit={() => setEditor(item)}
+              />
+            ))
+          ) : (
+            <div className="flex flex-col items-center gap-3 py-16 text-sm text-[#627873]">
+              <ClipboardList size={30} strokeWidth={1.5} />
+              {query
+                ? "Không tìm thấy đơn hàng."
+                : "Chưa có đơn hàng trong mục này."}
+            </div>
+          )}
+        </div>
+      </div>
+      <footer className="flex h-12 shrink-0 items-center justify-between border-t border-[#f0efec] px-5 text-xs font-semibold text-[#526b66]">
+        <span>{data ? data.total + " đơn hàng" : "Đang tải…"}</span>
+        <div className="flex items-center gap-3">
+          <button
+            aria-label="Trang trước"
+            disabled={page <= 1 || loading}
+            onClick={() => setPage(page - 1)}
+            className="cursor-pointer disabled:opacity-30"
+          >
+            <ChevronLeft size={18} />
+          </button>
+          {page} / {pages}
+          <button
+            aria-label="Trang sau"
+            disabled={page >= pages || loading}
+            onClick={() => setPage(page + 1)}
+            className="cursor-pointer disabled:opacity-30"
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      </footer>
+      {editor !== undefined && (
+        <OrderEditor
+          item={editor}
+          onClose={() => setEditor(undefined)}
+          onSaved={saved}
+        />
       )}
-      {!loading && total > pageSize && <div className="flex items-center justify-end gap-3 border-t border-[#e6e1d8] p-4"><button disabled={page <= 1} onClick={() => {setPage(p=>p-1);setExpanded(null);}} className="rounded-full bg-[#f0efec] p-2 disabled:opacity-40" aria-label="Trang trước"><ChevronLeft size={18}/></button><span>Trang {page} / {Math.ceil(total/pageSize)}</span><button disabled={page*pageSize>=total} onClick={() => {setPage(p=>p+1);setExpanded(null);}} className="rounded-full bg-[#f0efec] p-2 disabled:opacity-40" aria-label="Trang sau"><ChevronRight size={18}/></button></div>}
     </div>
-  </div>;
+  );
 }

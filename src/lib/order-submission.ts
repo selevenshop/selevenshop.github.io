@@ -25,11 +25,13 @@ export interface OrderPayload {
   totalAmount: number;
   shippingFee: number;
   currency: string;
-  paymentMethod?: "Chuyển Khoản" | "COD";
+  paymentMethod?: "Chuyển Khoản" | "COD" | "Thanh Toán Một Phần";
+  paidAmount?: number;
+  stage?: import("./shop-orders").Stage;
   receiptSelected?: boolean;
 }
 
-export async function submitOrderToGoogleSheet(payload: OrderPayload): Promise<{
+export async function submitOrderToGoogleSheet(payload: OrderPayload, bill?: string): Promise<{
   ok: boolean;
   orderId: string;
   accessToken?: string;
@@ -39,7 +41,7 @@ export async function submitOrderToGoogleSheet(payload: OrderPayload): Promise<{
   const res = await fetch("/api/order", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({...payload,bill}),
   });
 
   if (!res.ok) {

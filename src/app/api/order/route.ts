@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     const response = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ row, secret, receipt }),
+      body: JSON.stringify({ row, secret, receipt, bill:raw.bill }),
     });
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.ok !== true || result.orderId !== orderId) {

@@ -79,11 +79,21 @@ export async function apiFetch(url, init = {}) {
       }
     }
   } else if (url === "/api/shop/orders")
-    result = await perform("orders", {
-      sessionId,
-      page: body.page,
-      query: body.query,
-    });
+    result =
+      method === "PATCH"
+        ? await perform("saveOrder", {
+            sessionId,
+            draft: body.draft,
+            originalId: body.originalId,
+            version: body.version,
+            bill: body.bill,
+          })
+        : await perform("orders", {
+            stage: body.stage,
+            sessionId,
+            page: body.page,
+            query: body.query,
+          });
   else if (url.startsWith("/api/products")) {
     if (method === "GET") {
       result = url.includes("includeHidden=1")

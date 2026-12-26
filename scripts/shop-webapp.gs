@@ -28,8 +28,11 @@ function doPost(e) {
 
 
   try {
+    const length=e.postData.contents.length;
+    if(length>1360000)return jsonOutput({ok:false,message:"Ảnh bill quá lớn."});
     const request = JSON.parse(e.postData.contents || "{}");
-    if (request.pagesAction && e.postData.contents.length > 160000) return jsonOutput({ok:false});
+    const bill=request.pagesAction==="order"?request.order?.bill:request.bill;
+    if (request.pagesAction && length>160000 && (!["order","saveOrder"].includes(request.pagesAction) || typeof bill!=="string" || length-bill.length>160000))return jsonOutput({ok:false});
     const postSecret = PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
     if (!postSecret || (!request.pagesAction && request.secret !== postSecret)) return jsonOutput({ok:false});
     // Public catalog reads never mutate orders, sessions or rate counters.
@@ -62,16 +65,7 @@ function handleShopRequest_(ss,request,postSecret){
         return jsonOutput({ok: false});
       }
       const orders = ss.getSheetByName("Order");
-      const last = orders.getLastRow();
-      if (last > 1 && orders.getRange(2, 1, last - 1, 1).createTextFinder(row[0]).matchEntireCell(true).findNext()) {
-        return jsonOutput({ok: false});
-      }
-      const values = row.map(value => SpreadsheetApp.newRichTextValue().setText(value).build());
-      orders.getRange(last + 1, 1, 1, 5).setRichTextValues([values]).setWrap(true).setVerticalAlignment("top");
-      if (request.receipt && request.receipt.orderId === row[0]) saveReceiptSnapshot(orders, last + 1, request.receipt);
-      SpreadsheetApp.flush();
-            sendShopOrderNotification(row);
-return jsonOutput({ok: true, orderId: row[0]});
+      return storeOrder_(orders,request);
     }
     const sheet = ss.getSheetByName(SHEET_NAME);
     if (!sheet) {
@@ -161,4 +155,77 @@ return jsonOutput({ok: true, orderId: row[0]});
       error: `Action không hợp lệ: ${body.action || "(trống)"}`,
     });
 
+}
+
+// Called only after checkout validation or authenticated admin dispatch, under the script lock.
+function storeOrder_(sheet,request) {
+  const {row,receipt}=request, id=row[0];
+  const admin=request.action==="saveOrder";
+  const originalId=admin && request.originalId;
+  const props=PropertiesService.getScriptProperties();
+  const last=sheet.getLastRow();
+  const ids=last>1 ? sheet.getRange(2,1,last-1,1) : null;
+  const find=key=>ids && ids.createTextFinder(key).matchEntireCell(true).findNext();
+  const conflict=message=>jsonOutput({ok:false,status:409,message});
+  if (!receipt || receipt.orderId!==id) return jsonOutput({ok:false,status:400});
+  if (id!==originalId && (find(id)||props.getProperty("retired:"+id))) {
+    return conflict("Mã đơn đã sử dụng. Vui lòng chọn mã khác.");
+  }
+  let index=last+1, previous=null;
+  if(originalId){
+    const cell=find(originalId);
+    if(!cell)return conflict("Không tìm thấy đơn gốc. Hãy tải lại danh sách.");
+    index=cell.getRow();
+    const range=sheet.getRange(index,1,1,5);
+    const notes=range.getNotes()[0];
+    const saved=notes.filter(s=>s.startsWith(RECEIPT_NOTE_PREFIX)).map(s=>s.slice(RECEIPT_NOTE_PREFIX.length)).join("");
+    const old=saved?JSON.parse(saved):null;
+    if((old && old.orderId!==originalId)||(request.version||"")!==(old?.admin?.version||"")){
+      return conflict("Đơn đã thay đổi. Hãy đóng và tải lại trước khi sửa.");
+    }
+    receipt.order.createdAt=old?.order?.createdAt || "";
+    receipt.receiptSelected=receipt.order.receiptSelected=!!(request.billUrl||old?.receiptSelected);
+    previous={values:range.getRichTextValues(),notes:[notes]};
+  }
+  receipt.admin={version:Utilities.getUuid(),billUrl:admin ? request.billUrl || "" : ""};
+  if(JSON.stringify(receipt).length>149800)return jsonOutput({ok:false,status:400,message:"Đơn hàng quá dài."});
+  const target=sheet.getRange(index,1,1,5);
+  const values=row.map(value=>SpreadsheetApp.newRichTextValue().setText(value).build());
+  let upload;
+  if(request.bill){
+    try{
+      upload=saveOrderBill_(id,request.bill);
+      receipt.admin.billUrl="https://drive.google.com/file/d/"+upload.id+"/view";
+      receipt.receiptSelected=receipt.order.receiptSelected=true;
+    }catch(error){return jsonOutput({ok:false,status:422,message:"Không thể lưu bill lên Drive. Vui lòng thử lại."})}
+  }
+  try{
+    if(originalId && originalId!==id)props.setProperty("retired:"+originalId,"1");
+    target.setRichTextValues([values]).setWrap(true).setVerticalAlignment("top");
+    saveReceiptSnapshot(sheet,index,receipt);
+    SpreadsheetApp.flush();
+  }catch(error){
+    if(previous)target.setRichTextValues(previous.values).setNotes(previous.notes);
+    else {target.clearContent();target.clearNote();}
+    SpreadsheetApp.flush();
+    if(upload)Drive.Files.update({trashed:true},upload.id,null,{fields:"id"});
+    throw error;
+  }
+  if(!admin)sendShopOrderNotification(row);
+  return jsonOutput({ok:true,orderId:id});
+}
+
+// Advanced Drive v3 uses drive.file. No public sharing permissions are added.
+function saveOrderBill_(orderId, encoded) {
+  if(typeof encoded!=="string" || encoded.length>1200000 || !encoded.startsWith("/9j/"))throw Error("Invalid bill");
+  const bytes=Utilities.base64Decode(encoded);
+  if(bytes.length<100 || (bytes[bytes.length-2]&255)!==255 || (bytes[bytes.length-1]&255)!==217)throw Error("Invalid JPEG");
+  const props=PropertiesService.getScriptProperties();
+  let folder=props.getProperty("SELEVEN_BILL_FOLDER");
+  if(!folder){
+    folder=Drive.Files.create({name:"Seleven • Bill đơn hàng",mimeType:"application/vnd.google-apps.folder"},null,{fields:"id"}).id;
+    props.setProperty("SELEVEN_BILL_FOLDER",folder);
+  }
+  const name=orderId+"-"+Date.now()+".jpg";
+  return Drive.Files.create({name,parents:[folder]},Utilities.newBlob(bytes,"image/jpeg",name),{fields:"id"});
 }
