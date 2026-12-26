@@ -29,6 +29,7 @@ const action =
   "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#163832] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#27554d] disabled:opacity-50";
 const circle =
   "grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-[#f3f4f6] hover:bg-[#e9edeb]";
+const scrollBody = "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-y-contain";
 const row = "flex items-center justify-between gap-3";
 const tabs = ["Thông Tin", "Sản Phẩm", "Thanh Toán"];
 const methods: Payment[] = ["Chuyển Khoản", "COD", "Thanh Toán Một Phần"];
@@ -104,41 +105,39 @@ function Dialog({
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) close();
       }}
-      className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-3xl bg-white p-0 text-[#163832] shadow-xl backdrop:bg-black/35"
+      className="fixed inset-0 m-auto max-h-[92dvh] flex-col text-sm open:flex w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-3xl bg-white p-0 text-[#163832] shadow-xl backdrop:bg-black/35"
     >
-      <div className="flex max-h-[92dvh] flex-col text-sm">
-        <header className={row + " shrink-0 border-b border-[#f0efec] p-4"}>
+      <header className={row + " shrink-0 border-b border-[#f0efec] p-4"}>
+        <button
+          type="button"
+          disabled={busy}
+          className={circle}
+          aria-label="Đóng"
+          onClick={close}
+        >
+          <X size={18} />
+        </button>
+        <h2 className="truncate text-base font-bold">{title}</h2>
+        {save ? (
           <button
             type="button"
             disabled={busy}
-            className={circle}
-            aria-label="Đóng"
-            onClick={close}
+            aria-label="Lưu đơn hàng"
+            title="Lưu đơn hàng"
+            onClick={save}
+            className="grid size-9 cursor-pointer place-items-center rounded-full bg-[#1a1a1a] text-white"
           >
-            <X size={18} />
+            {busy ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : (
+              <Check size={18} />
+            )}
           </button>
-          <h2 className="truncate text-base font-bold">{title}</h2>
-          {save ? (
-            <button
-              type="button"
-              disabled={busy}
-              aria-label="Lưu đơn hàng"
-              title="Lưu đơn hàng"
-              onClick={save}
-              className="grid size-9 cursor-pointer place-items-center rounded-full bg-[#1a1a1a] text-white"
-            >
-              {busy ? (
-                <Loader2 size={18} className="animate-spin" />
-              ) : (
-                <Check size={18} />
-              )}
-            </button>
-          ) : (
-            <span className="size-9" />
-          )}
-        </header>
-        {children}
-      </div>
+        ) : (
+          <span className="size-9" />
+        )}
+      </header>
+      {children}
     </dialog>
   );
 }
@@ -222,7 +221,7 @@ function LineEditor({
   }
   return (
     <Dialog title={initial ? "Sửa Sản Phẩm" : "Thêm Sản Phẩm"} close={close}>
-      <div className="min-h-0 space-y-4 overflow-y-auto p-5 font-semibold">
+      <div className={scrollBody + " space-y-4 p-5 font-semibold"}>
         {!line ? (
           <>
             <label className={row + " rounded-full bg-[#f7f7f5] px-4 py-3"}>
@@ -521,253 +520,252 @@ export function OrderEditor({
           </button>
         ))}
       </nav>
-      <fieldset
-        disabled={busy}
-        key={tab}
-        className="min-h-0 min-w-0 space-y-4 overflow-y-auto p-5 font-semibold sm:p-6"
-      >
-        {tab === 0 ? (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <label>
-                ID
-                <input
-                  className={field}
-                  value={draft.orderId}
-                  maxLength={8}
-                  onChange={(e) =>
-                    update({ orderId: e.target.value.toUpperCase() })
-                  }
-                />
-              </label>
-              <label>
-                Thời gian
-                <input
-                  className={field}
-                  readOnly
-                  value={
-                    item
-                      ? orderTime(item.receipt?.order.createdAt)
-                      : "Khi lưu đơn"
-                  }
-                />
-              </label>
-            </div>
-            <label className="block">
-              Trạng thái
-              <select
-                className={field}
-                value={draft.stage}
-                onChange={(e) => update({ stage: e.target.value as Stage })}
-              >
-                {stages.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              Tên khách hàng
-              <input
-                className={field}
-                maxLength={120}
-                value={draft.customerName}
-                onChange={(e) => update({ customerName: e.target.value })}
-              />
-            </label>
-            <label className="block">
-              Số điện thoại
-              <input
-                className={field}
-                type="tel"
-                maxLength={10}
-                value={draft.phone}
-                onChange={(e) =>
-                  update({ phone: e.target.value.replace(/\D/g, "") })
-                }
-              />
-            </label>
-            <label className="block">
-              Địa chỉ
-              <input
-                className={field}
-                maxLength={500}
-                value={draft.address}
-                onChange={(e) => update({ address: e.target.value })}
-              />
-            </label>
-            <label className="block">
-              Ghi chú
-              <textarea
-                className={field}
-                rows={2}
-                maxLength={1000}
-                value={draft.note}
-                onChange={(e) => update({ note: e.target.value })}
-              />
-            </label>
-          </>
-        ) : tab === 1 ? (
-          <>
-            <div className={row}>
-              <span>{draft.items.length} dòng sản phẩm</span>
-              <button
-                className={action}
-                type="button"
-                onClick={() => setEditing(draft.items.length)}
-              >
-                <Plus size={16} />
-                Thêm sản phẩm
-              </button>
-            </div>
-            {item && !item.receipt && (
-              <p className="whitespace-pre-line text-xs text-amber-700">
-                Kiểm tra và nhập lại sản phẩm từ đơn cũ trước khi lưu.{"\n"}
-                {item.row[1]}
-              </p>
-            )}
-            {draft.items.map((line, i) => (
-              <div key={i} className={row + " border-b border-[#f0efec] pb-4"}>
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-                  onClick={() => setEditing(i)}
-                >
-                  <StoreImage
-                    src={line.image}
-                    alt=""
-                    className="size-12 shrink-0 rounded-xl bg-[#f7f7f5] object-contain p-1"
+      {/* Keep scrolling on a normal flex item, outside the native fieldset. */}
+      <div key={tab} className={scrollBody}>
+        <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 font-semibold sm:p-6">
+          {tab === 0 ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <label>
+                  ID
+                  <input
+                    className={field}
+                    value={draft.orderId}
+                    maxLength={8}
+                    onChange={(e) =>
+                      update({ orderId: e.target.value.toUpperCase() })
+                    }
                   />
-                  <span className="min-w-0 wrap-anywhere">
-                    {line.title} × {line.quantity}
-                    <span className="block text-xs font-medium text-[#627873]">
-                      {[line.color, line.option, line.warranty]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    {money(line.price)}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={circle}
-                  aria-label={"Sửa " + line.title}
-                  onClick={() => setEditing(i)}
+                </label>
+                <label>
+                  Thời gian
+                  <input
+                    className={field}
+                    readOnly
+                    value={
+                      item
+                        ? orderTime(item.receipt?.order.createdAt)
+                        : "Khi lưu đơn"
+                    }
+                  />
+                </label>
+              </div>
+              <label className="block">
+                Trạng thái
+                <select
+                  className={field}
+                  value={draft.stage}
+                  onChange={(e) => update({ stage: e.target.value as Stage })}
                 >
-                  <Pencil size={15} />
-                </button>
-                <button
-                  type="button"
-                  className={circle + " text-red-600"}
-                  aria-label={"Xóa " + line.title}
-                  onClick={() =>
-                    update({ items: draft.items.filter((_, idx) => idx !== i) })
-                  }
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-            <div className={row}>
-              <span>Tiền hàng</span>
-              <strong>{money(subtotal)}</strong>
-            </div>
-          </>
-        ) : (
-          <>
-            <label className="block">
-              Phương thức
-              <select
-                className={field}
-                value={draft.paymentMethod}
-                onChange={(e) =>
-                  update({ paymentMethod: e.target.value as Payment })
-                }
-              >
-                {methods.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </label>
-            <div className={row}>
-              <span>Tiền hàng</span>
-              <span>{money(subtotal)}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Amount
-                label="Phí ship (đ)"
-                value={draft.shippingFee}
-                onChange={(shippingFee) => update({ shippingFee })}
-              />
-              {!full && (
-                <Amount
-                  label={cod ? "Tiền cọc (đ)" : "Đã thanh toán (đ)"}
-                  value={draft.paidAmount}
-                  onChange={(paidAmount) => update({ paidAmount })}
-                />
-              )}
-              {cod && (
-                <Amount
-                  label="Thu COD (đ)"
-                  value={total - draft.paidAmount}
-                  onChange={(due) =>
-                    update({ paidAmount: Math.max(0, total - due) })
-                  }
-                />
-              )}
-            </div>
-            <div className="space-y-2 rounded-2xl bg-[#f7f7f5] p-4 tabular-nums">
-              <div className={row}>
-                <span>Tổng thanh toán</span>
-                <strong>{money(total)}</strong>
-              </div>
-              <div className={row + " text-emerald-700"}>
-                <span>Đã thanh toán</span>
-                <span>{money(draft.paidAmount)}</span>
-              </div>
-              {!full && (
-                <div className={row + " text-red-600"}>
-                  <span>Còn phải thu</span>
-                  <span>{money(total - draft.paidAmount)}</span>
-                </div>
-              )}
-            </div>
-            <label className="block">
-              Link {cod ? "bill cọc" : "bill chuyển khoản"} trên Drive
-              <input
-                type="url"
-                className={field}
-                placeholder="https://drive.google.com/file/d/…"
-                disabled={!!bill}
-                value={draft.billUrl}
-                onChange={(e) => update({ billUrl: e.target.value.trim() })}
-              />
-            </label>
-            <div className={row}>
-              <label className={action}>
-                Chọn ảnh bill
+                  {stages.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                Tên khách hàng
                 <input
-                  type="file"
-                  className="sr-only"
-                  accept="image/*"
-                  onChange={(e) => {
-                    if (e.target.files?.[0]) setBill(e.target.files[0]);
-                    e.target.value = "";
-                  }}
+                  className={field}
+                  maxLength={120}
+                  value={draft.customerName}
+                  onChange={(e) => update({ customerName: e.target.value })}
                 />
               </label>
-              {bill && (
+              <label className="block">
+                Số điện thoại
+                <input
+                  className={field}
+                  type="tel"
+                  maxLength={10}
+                  value={draft.phone}
+                  onChange={(e) =>
+                    update({ phone: e.target.value.replace(/\D/g, "") })
+                  }
+                />
+              </label>
+              <label className="block">
+                Địa chỉ
+                <input
+                  className={field}
+                  maxLength={500}
+                  value={draft.address}
+                  onChange={(e) => update({ address: e.target.value })}
+                />
+              </label>
+              <label className="block">
+                Ghi chú
+                <textarea
+                  className={field}
+                  rows={2}
+                  maxLength={1000}
+                  value={draft.note}
+                  onChange={(e) => update({ note: e.target.value })}
+                />
+              </label>
+            </>
+          ) : tab === 1 ? (
+            <>
+              <div className={row}>
+                <span>{draft.items.length} dòng sản phẩm</span>
                 <button
-                  className="min-w-0 truncate text-xs text-red-600"
-                  onClick={() => setBill(undefined)}
+                  className={action}
                   type="button"
+                  onClick={() => setEditing(draft.items.length)}
                 >
-                  Bỏ ảnh · {bill.name}
+                  <Plus size={16} />
+                  Thêm sản phẩm
                 </button>
+              </div>
+              {item && !item.receipt && (
+                <p className="whitespace-pre-line text-xs text-amber-700">
+                  Kiểm tra và nhập lại sản phẩm từ đơn cũ trước khi lưu.{"\n"}
+                  {item.row[1]}
+                </p>
               )}
-            </div>
-          </>
-        )}
-      </fieldset>
+              {draft.items.map((line, i) => (
+                <div key={i} className={row + " border-b border-[#f0efec] pb-4"}>
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                    onClick={() => setEditing(i)}
+                  >
+                    <StoreImage
+                      src={line.image}
+                      alt=""
+                      className="size-12 shrink-0 rounded-xl bg-[#f7f7f5] object-contain p-1"
+                    />
+                    <span className="min-w-0 wrap-anywhere">
+                      {line.title} × {line.quantity}
+                      <span className="block text-xs font-medium text-[#627873]">
+                        {[line.color, line.option, line.warranty]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      {money(line.price)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={circle}
+                    aria-label={"Sửa " + line.title}
+                    onClick={() => setEditing(i)}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={circle + " text-red-600"}
+                    aria-label={"Xóa " + line.title}
+                    onClick={() =>
+                      update({ items: draft.items.filter((_, idx) => idx !== i) })
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+              <div className={row}>
+                <span>Tiền hàng</span>
+                <strong>{money(subtotal)}</strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="block">
+                Phương thức
+                <select
+                  className={field}
+                  value={draft.paymentMethod}
+                  onChange={(e) =>
+                    update({ paymentMethod: e.target.value as Payment })
+                  }
+                >
+                  {methods.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <div className={row}>
+                <span>Tiền hàng</span>
+                <span>{money(subtotal)}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Amount
+                  label="Phí ship (đ)"
+                  value={draft.shippingFee}
+                  onChange={(shippingFee) => update({ shippingFee })}
+                />
+                {!full && (
+                  <Amount
+                    label={cod ? "Tiền cọc (đ)" : "Đã thanh toán (đ)"}
+                    value={draft.paidAmount}
+                    onChange={(paidAmount) => update({ paidAmount })}
+                  />
+                )}
+                {cod && (
+                  <Amount
+                    label="Thu COD (đ)"
+                    value={total - draft.paidAmount}
+                    onChange={(due) =>
+                      update({ paidAmount: Math.max(0, total - due) })
+                    }
+                  />
+                )}
+              </div>
+              <div className="space-y-2 rounded-2xl bg-[#f7f7f5] p-4 tabular-nums">
+                <div className={row}>
+                  <span>Tổng thanh toán</span>
+                  <strong>{money(total)}</strong>
+                </div>
+                <div className={row + " text-emerald-700"}>
+                  <span>Đã thanh toán</span>
+                  <span>{money(draft.paidAmount)}</span>
+                </div>
+                {!full && (
+                  <div className={row + " text-red-600"}>
+                    <span>Còn phải thu</span>
+                    <span>{money(total - draft.paidAmount)}</span>
+                  </div>
+                )}
+              </div>
+              <label className="block">
+                Link {cod ? "bill cọc" : "bill chuyển khoản"} trên Drive
+                <input
+                  type="url"
+                  className={field}
+                  placeholder="https://drive.google.com/file/d/…"
+                  disabled={!!bill}
+                  value={draft.billUrl}
+                  onChange={(e) => update({ billUrl: e.target.value.trim() })}
+                />
+              </label>
+              <div className={row}>
+                <label className={action}>
+                  Chọn ảnh bill
+                  <input
+                    type="file"
+                    className="sr-only"
+                    accept="image/*"
+                    onChange={(e) => {
+                      if (e.target.files?.[0]) setBill(e.target.files[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {bill && (
+                  <button
+                    className="min-w-0 truncate text-xs text-red-600"
+                    onClick={() => setBill(undefined)}
+                    type="button"
+                  >
+                    Bỏ ảnh · {bill.name}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </fieldset>
+      </div>
       {error && (
         <p role="alert" className="shrink-0 px-5 pb-4 font-medium text-red-600">
           {error}
