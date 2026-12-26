@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { sortProductsByLowestPrice } from "@/data/products";
 import { useProducts } from "@/hooks/useProducts";
@@ -20,9 +20,9 @@ const WEBCAM_TABS = [
 ];
 const SPEAKER_TABS = [{ id: "logitech", label: "Logitech" }];
 
-const visitedTabs = new Set<string>();
 
-export function BestSellersSection({
+
+export function ProductCatalog({
   category = "chuot",
   activeTab = "logitech-gaming",
 }: {
@@ -41,9 +41,7 @@ export function BestSellersSection({
       : BRAND_TABS;
   const { products, isFetching } = useProducts();
   const tabRefs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const [minDelayDone, setMinDelayDone] = useState(() =>
-    visitedTabs.has(activeTab)
-  );
+
 
   useEffect(() => {
     const idx = tabs.findIndex((t) => t.id === activeTab);
@@ -56,27 +54,6 @@ export function BestSellersSection({
     }
   }, [activeTab, tabs]);
 
-  useEffect(() => {
-    if (visitedTabs.has(activeTab)) {
-      setMinDelayDone(true);
-      return;
-    }
-    setMinDelayDone(false);
-    filteredProducts.forEach((p) => {
-      const src = p.colors?.[0]?.image;
-      if (src) {
-        const img = new window.Image();
-        img.src = src;
-      }
-    });
-    const timer = setTimeout(() => {
-      visitedTabs.add(activeTab);
-      setMinDelayDone(true);
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [activeTab]);
-
-  const isLoading = isFetching || !minDelayDone;
   const filteredProducts = sortProductsByLowestPrice(
     category === "chuot"
       ? products.filter((p) => p.collectionHandle === activeTab)
@@ -108,7 +85,7 @@ export function BestSellersSection({
       </div>
 
       <div className="grid w-full grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-6 sm:gap-y-9 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {isLoading ? (
+        {isFetching ? (
           Array.from({ length: filteredProducts.length || 5 }).map((_, idx) => (
             <BlurReplace
               key={`slot-${idx}`}
@@ -132,7 +109,7 @@ export function BestSellersSection({
               blur={10}
               className="w-full"
             >
-              <ProductCard key={product.id} product={product} />
+              <ProductCard priority={idx < 2} key={product.id} product={product} />
             </BlurReplace>
           ))
         ) : (

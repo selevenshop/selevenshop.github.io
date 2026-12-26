@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 
 interface QuantityInputProps {
   value: number;
@@ -15,9 +15,11 @@ export function QuantityInput({
 }: QuantityInputProps) {
   const [draft, setDraft] = useState(String(value));
 
-  useEffect(() => {
+  const [previous, setPrevious] = useState(value);
+  if (previous !== value) {
+    setPrevious(value);
     setDraft(String(value));
-  }, [value]);
+  }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const digits = e.target.value.replace(/\D/g, "");

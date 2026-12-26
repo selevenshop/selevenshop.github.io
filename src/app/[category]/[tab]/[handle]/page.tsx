@@ -1,6 +1,5 @@
-import React from "react";
 import { notFound } from "next/navigation";
-import { getProductsFromSheet } from "@/lib/googleSheets";
+import { getProductsFromSheet } from "@/lib/product-catalog";
 import { ProductDetailView } from "@/components/product/ProductDetailView";
 
 export default async function CategoryProductDetailPage({

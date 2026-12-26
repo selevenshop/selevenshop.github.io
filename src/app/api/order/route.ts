@@ -2,7 +2,7 @@ import { guard } from "@/lib/request-limit";
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { validatedOrder } from "@/lib/validate-order";
-import { getProductsFromSheet } from "@/lib/googleSheets";
+import { getProductsFromSheet } from "@/lib/product-catalog";
 import type { OrderReceipt } from "@/lib/order-receipt";
 import { grantReceiptAccess, orderAccessToken } from "@/lib/order-access";
 

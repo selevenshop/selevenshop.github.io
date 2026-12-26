@@ -29,33 +29,3 @@ function getOrderSheet() {
 function setupOrderSheet() {
   getOrderSheet();
 }
-
-function doPost(event) {
-  const reply = (value) => ContentService.createTextOutput(JSON.stringify(value))
-    .setMimeType(ContentService.MimeType.JSON);
-  const lock = LockService.getScriptLock();
-  try {
-    const { row, secret } = JSON.parse(event.postData.contents);
-    const expected = PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
-    if (!expected || secret !== expected || !Array.isArray(row) ||
-        row.length !== ORDER_HEADERS.length || row.some(value => typeof value !== "string")) {
-      return reply({ ok: false });
-    }
-    lock.waitLock(10000);
-    const sheet = getOrderSheet();
-    const lastRow = sheet.getLastRow();
-    if (lastRow > 1 && sheet.getRange(2, 1, lastRow - 1, 1)
-        .createTextFinder(row[0]).matchEntireCell(true).findNext()) {
-      return reply({ ok: false });
-    }
-    const cells = row.map(value => SpreadsheetApp.newRichTextValue().setText(value).build());
-    sheet.getRange(lastRow + 1, 1, 1, cells.length)
-      .setRichTextValues([cells]).setWrap(true).setVerticalAlignment("top");
-    SpreadsheetApp.flush();
-    return reply({ ok: true, orderId: row[0] });
-  } catch {
-    return reply({ ok: false });
-  } finally {
-    if (lock.hasLock()) lock.releaseLock();
-  }
-}

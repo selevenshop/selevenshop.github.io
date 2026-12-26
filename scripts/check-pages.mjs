@@ -51,16 +51,32 @@ const rows = [];
 const sheet = {
   getLastRow: () => rows.length + 1,
   getRange: (row, col, count, width) => ({
-    getDisplayValues: () => rows.slice(row - 2, row - 2 + count).map(r => r.row.slice(col - 1, col - 1 + width)),
-    createTextFinder: (id) => ({ matchEntireCell: () => ({ findNext: () => {
-      const i = rows.findIndex(r => r.row[0] === id); return i < 0 ? null : { getRow: () => i + 2 };
-    } }) }),
-    getNotes: () => [["SELEVEN_RECEIPT_V1:" + JSON.stringify(rows[row - 2].receipt), "", "", "", ""]],
+    getDisplayValues: () =>
+      rows
+        .slice(row - 2, row - 2 + count)
+        .map((r) => r.row.slice(col - 1, col - 1 + width)),
+    createTextFinder: (id) => ({
+      matchEntireCell: () => ({
+        findNext: () => {
+          const i = rows.findIndex((r) => r.row[0] === id);
+          return i < 0 ? null : { getRow: () => i + 2 };
+        },
+      }),
+    }),
+    getNotes: () => [
+      [
+        "SELEVEN_RECEIPT_V1:" + JSON.stringify(rows[row - 2].receipt),
+        "",
+        "",
+        "",
+        "",
+      ],
+    ],
   }),
 };
 const call = (pagesAction, b = {}) =>
   fake.SelevenPages.dispatch(
-    { getSheetByName: (name) => name === "Order" ? sheet : null },
+    { getSheetByName: (name) => (name === "Order" ? sheet : null) },
     { ...b, pagesAction },
     "unit-test",
     (v) => {
@@ -136,7 +152,9 @@ assert.equal(written.receipt.order.customerName, "Test");
 const phoneResult = call("byPhone", { phone: order.phone });
 // The test fixture uses a synthetic 10-digit phone only.
 assert.equal(phoneResult.ok, true);
-assert.deepEqual(JSON.parse(JSON.stringify(phoneResult.orders)), [{ orderId: submitted.orderId }]);
+assert.deepEqual(JSON.parse(JSON.stringify(phoneResult.orders)), [
+  { orderId: submitted.orderId },
+]);
 assert.equal(call("byPhone", { phone: "0111111111" }).orders.length, 0);
 assert.equal(call("byPhone", { phone: "bad" }).ok, false);
 const publicReceipt = call("lookup", { orderId: submitted.orderId });
@@ -147,7 +165,135 @@ assert.equal(publicReceipt.receipt.order.address, "");
 assert.equal(publicReceipt.receipt.order.phone, "");
 assert.equal(publicReceipt.receipt.order.totalAmount, 38300);
 assert.equal(publicReceipt.accessToken, undefined);
-assert.equal(call("lookup", { orderId: submitted.orderId, accessToken: submitted.accessToken }).receipt.order.customerName, "Test");
+assert.equal(
+  call("lookup", {
+    orderId: submitted.orderId,
+    accessToken: submitted.accessToken,
+  }).receipt.order.customerName,
+  "Test",
+);
 assert.equal(call("lookup", { orderId: "Z9Z9Z9Z9" }).ok, false);
 assert.equal(call("orders").status, 401);
 console.log("Pages backend checks passed");
+
+// Exercise the complete Apps Script entry point with isolated test sheets.
+const productData = [
+  ["id", "slug", "name", "price", "status", "colors"],
+  ["1", "demo", "Test", "150", "", "[]"],
+  ["2", "secret", "Hidden", "200", "hidden", "[]"],
+];
+const productSheet = {
+  getDataRange: () => ({ getDisplayValues: () => productData }),
+  getLastRow: () => productData.length,
+  getLastColumn: () => productData[0].length,
+  getRange: (r, c, n, w) => ({
+    getValues: () =>
+      productData
+        .slice(r - 1, r - 1 + n)
+        .map((row) => row.slice(c - 1, c - 1 + w)),
+    setValues: ([values]) => productData[r - 1].splice(c - 1, w, ...values),
+    setValue: (v) => {
+      productData[r - 1][c - 1] = v;
+    },
+  }),
+};
+let locked = false,
+  locks = 0,
+  noteReads = 0;
+const books = {
+  Product: productSheet,
+  Order: {
+    ...sheet,
+    getRange: (r, c, n, w) => ({
+      ...sheet.getRange(r, c, n, w),
+      getNotes: () => {
+        noteReads++;
+        assert.ok(n <= 25);
+        return rows
+          .slice(r - 2, r - 2 + n)
+          .map(({ receipt }) => [
+            "SELEVEN_RECEIPT_V1:" + JSON.stringify(receipt),
+            "",
+            "",
+            "",
+            "",
+          ]);
+      },
+    }),
+  },
+};
+const app = {
+  ...fake,
+  SpreadsheetApp: {
+    openById: () => ({ getSheetByName: (name) => books[name] }),
+  },
+  LockService: {
+    getScriptLock: () => ({
+      waitLock: () => {
+        locked = true;
+        locks++;
+      },
+      hasLock: () => locked,
+      releaseLock: () => {
+        locked = false;
+      },
+    }),
+  },
+  ContentService: {
+    MimeType: {},
+    createTextOutput: (text) => ({
+      setMimeType: () => ({ getContent: () => text }),
+    }),
+  },
+};
+runInNewContext(readFileSync("build/WebApp.template.txt", "utf8"), app);
+function post(payload) {
+  const response = app.doPost({
+    postData: { contents: JSON.stringify(payload) },
+  });
+  assert.equal(locked, false);
+  return JSON.parse(response.getContent());
+}
+assert.ok(!app.doGet().getContent().includes("Hidden"));
+assert.equal(post({ pagesAction: "catalog" }).products.length, 1);
+assert.equal(locks, 0);
+assert.equal(post({ action: "update" }).ok, false);
+const secret = "unit-test";
+assert.equal(
+  post({
+    action: "update",
+    secret,
+    id: "1",
+    product: { id: "1", title: "Changed", handle: "demo" },
+  }).ok,
+  true,
+);
+assert.equal(productData[1][2], "Changed");
+assert.equal(productData[1][3], "150");
+assert.equal(
+  post({ action: "toggleStatus", secret, id: "1", status: "hidden" }).ok,
+  true,
+);
+assert.equal(post({ pagesAction: "catalog" }).products.length, 0);
+for (let i = 0; i < 60; i++) {
+  const id = "A" + Math.floor(i / 10) + "B" + (i % 10) + "C1D2";
+  rows.push({
+    row: [id, "", "", i % 29 === 0 ? "match" : "", ""],
+    receipt: { orderId: id },
+  });
+}
+const page = post({ action: "listShopOrders", secret, page: 1 });
+assert.equal(page.orders.length, 25);
+assert.equal(noteReads, 1);
+assert.equal(page.total, 61);
+assert.equal(
+  post({ action: "listShopOrders", secret, page: 3 }).orders.length,
+  11,
+);
+const sparse = post({ action: "listShopOrders", secret, query: "match" });
+assert.equal(sparse.orders.length, 3);
+for (const item of [...page.orders, ...sparse.orders])
+  assert.equal(item.receipt.orderId, item.row[0]);
+console.log(
+  "Web app catalog, mutations, locks, pagination and receipt batching passed",
+);

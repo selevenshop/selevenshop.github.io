@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GEAR_CATE } from "@/data/collections";
 import { GearGlyph } from "@/components/ui/GearGlyph";
@@ -469,7 +470,7 @@ export function SanPhamView({
                     <div className="flex min-w-0 items-start gap-3.5 sm:w-[240px] sm:flex-shrink-0">
                       <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f5f5f3] p-1">
                         {defaultColor?.image ? (
-                          <img
+                          <StoreImage
                             src={defaultColor.image}
                             alt={product.title}
                             className="h-full w-full object-contain"
@@ -494,7 +495,7 @@ export function SanPhamView({
                                 style={{
                                   backgroundColor: color.hex,
                                   backgroundImage: color.swatchImage
-                                    ? `url(${color.swatchImage})`
+                                    ? `url(${catalogImage(color.swatchImage)})`
                                     : undefined,
                                   backgroundSize: "cover",
                                 }}

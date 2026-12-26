@@ -1,81 +1,83 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { PRODUCTS, type Product } from "@/data/products";
 
-let cachedProducts: Product[] | null = null;
-let cachedAllProducts: Product[] | null = null;
+const initial = { products: PRODUCTS, isFetching: true };
+const serverSnapshot = () => initial;
 
-export function useProducts(options?: { includeHidden?: boolean }): {
-  products: Product[];
-  isFetching: boolean;
-} {
-  const includeHidden = !!options?.includeHidden;
-  const cached = includeHidden ? cachedAllProducts : cachedProducts;
+function catalogStore(includeHidden: boolean) {
+  const listeners = new Set<() => void>();
+  const url = includeHidden ? "/api/products?includeHidden=1" : "/api/products";
+  let state = initial;
+  let loadedAt = 0;
+  let running = false;
+  let dirty = false;
+  let stop: (() => void) | undefined;
 
-  const [products, setProducts] = useState<Product[]>(
-    () => cached ?? PRODUCTS
-  );
-  const [isFetching, setIsFetching] = useState(() => cached === null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const url = includeHidden
-      ? "/api/products?includeHidden=1"
-      : "/api/products";
-    let inFlight = false;
-
-    const refreshProducts = async (showLoading = false) => {
-      if (inFlight) return;
-      inFlight = true;
-      if (showLoading) setIsFetching(true);
-
-      try {
-        const res = await fetch(url, { cache: "no-store" });
-        const data: Product[] | null = res.ok ? await res.json() : null;
-        if (!cancelled && Array.isArray(data) && data.length > 0) {
-          if (includeHidden) {
-            cachedAllProducts = data;
-          } else {
-            cachedProducts = data;
-          }
-          setProducts(data);
-        }
-      } catch {
-        // Giữ nguyên dữ liệu hiện tại nếu lỗi mạng.
-      } finally {
-        inFlight = false;
-        if (!cancelled && showLoading) setIsFetching(false);
+  async function refresh() {
+    if (!listeners.size || document.hidden || running) return;
+    if (!dirty && Date.now() - loadedAt < 30000) return;
+    running = true;
+    dirty = false;
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("Catalog unavailable");
+      const products: Product[] = await res.json();
+      if (!Array.isArray(products)) throw new Error("Invalid catalog");
+      loadedAt = Date.now();
+      state = { products, isFetching: false };
+    } catch {
+      if (state.isFetching) state = { ...state, isFetching: false };
+    } finally {
+      running = false;
+      if (!listeners.size && includeHidden) {
+        state = initial;
+        loadedAt = 0;
       }
-    };
-
-    const initialCached = includeHidden ? cachedAllProducts : cachedProducts;
-    void refreshProducts(initialCached === null);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") void refreshProducts();
-    };
-    const handleProductsUpdated = () => void refreshProducts();
-    const channel =
-      typeof BroadcastChannel !== "undefined"
-        ? new BroadcastChannel("seleven-products")
-        : null;
-    if (channel) channel.onmessage = handleProductsUpdated;
-
-    window.addEventListener("focus", handleProductsUpdated);
-    window.addEventListener("seleven:products-updated", handleProductsUpdated);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    const refreshTimer = window.setInterval(() => void refreshProducts(), 30000);
-
+      listeners.forEach((notify) => notify());
+      if (dirty) void refresh();
+    }
+  }
+  function invalidate() {
+    dirty = true;
+    void refresh();
+  }
+  function subscribe(notify: () => void) {
+    listeners.add(notify);
+    if (listeners.size === 1) {
+      const channel =
+        typeof BroadcastChannel === "undefined"
+          ? null
+          : new BroadcastChannel("seleven-products");
+      if (channel) channel.onmessage = invalidate;
+      document.addEventListener("visibilitychange", refresh);
+      window.addEventListener("focus", refresh);
+      window.addEventListener("seleven:products-updated", invalidate);
+      const timer = window.setInterval(refresh, 60000);
+      void refresh();
+      stop = () => {
+        window.clearInterval(timer);
+        channel?.close();
+        document.removeEventListener("visibilitychange", refresh);
+        window.removeEventListener("focus", refresh);
+        window.removeEventListener("seleven:products-updated", invalidate);
+        if (includeHidden) {
+          state = initial;
+          loadedAt = 0;
+        }
+      };
+    }
     return () => {
-      cancelled = true;
-      window.clearInterval(refreshTimer);
-      window.removeEventListener("focus", handleProductsUpdated);
-      window.removeEventListener("seleven:products-updated", handleProductsUpdated);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      channel?.close();
+      listeners.delete(notify);
+      if (!listeners.size) stop?.();
     };
-  }, [includeHidden]);
-
-  return { products, isFetching };
+  }
+  return { subscribe, snapshot: () => state };
+}
+const catalog = catalogStore(false);
+const inventory = catalogStore(true);
+export function useProducts(options?: { includeHidden?: boolean }) {
+  const store = options?.includeHidden ? inventory : catalog;
+  return useSyncExternalStore(store.subscribe, store.snapshot, serverSnapshot);
 }

@@ -33,11 +33,11 @@ export function notFound() {
 export default function Link({
   href,
   onClick,
-  prefetch,
-  scroll,
   replace,
   ...props
 }) {
+  delete props.prefetch;
+  delete props.scroll;
   const local = href.startsWith("/") && !href.startsWith("//");
   return (
     <a

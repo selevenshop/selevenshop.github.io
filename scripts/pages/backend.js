@@ -1,5 +1,5 @@
 // Called under the same script lock as the Google Sheet writes.
-import { parseCatalog } from "../../src/lib/googleSheets";
+import { parseCatalog } from "../../src/lib/product-catalog";
 import { validatedOrder } from "../../src/lib/validate-order";
 import { legacyOrderReceipt } from "../../src/lib/legacy-order-receipt";
 

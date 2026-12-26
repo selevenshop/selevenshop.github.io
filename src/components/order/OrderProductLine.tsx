@@ -1,3 +1,4 @@
+import { StoreImage } from "@/components/ui/StoreImage";
 import { Price } from "@/components/ui/Price";
 import type { CartItem } from "@/components/cart/CartContext";
 
@@ -17,7 +18,7 @@ export function OrderProductLine({ item }: { item: OrderProductLineProps }) {
   return (
     <div className="flex items-start gap-4">
       {item.image ? (
-        <img src={item.image} alt={item.title} className="h-16 w-16 flex-shrink-0 rounded-xl bg-[#f3f3f1] object-contain p-2 min-[1200px]:h-[72px] min-[1200px]:w-[72px]" />
+        <StoreImage src={item.image} alt={item.title} className="h-16 w-16 flex-shrink-0 rounded-xl bg-[#f3f3f1] object-contain p-2 min-[1200px]:h-[72px] min-[1200px]:w-[72px]" />
       ) : (
         <div aria-hidden="true" className="h-16 w-16 flex-shrink-0 rounded-xl bg-[#f3f3f1] min-[1200px]:h-[72px] min-[1200px]:w-[72px]" />
       )}

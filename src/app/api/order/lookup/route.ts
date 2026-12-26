@@ -8,7 +8,7 @@ import {
 } from "@/lib/order-access";
 import { isOrderId, type OrderReceipt } from "@/lib/order-receipt";
 import { legacyOrderReceipt } from "@/lib/legacy-order-receipt";
-import { getProductsFromSheet } from "@/lib/googleSheets";
+import { getProductsFromSheet } from "@/lib/product-catalog";
 
 const blocked = () =>
   NextResponse.json(

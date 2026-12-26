@@ -29,7 +29,7 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const [copiedLink, setCopiedLink] = useState("");
 
-  const lookup = async (token?: string) => {
+  async function lookup(orderId: string, token?: string) {
     const res = await fetch("/api/order/lookup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -45,12 +45,12 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
     const cached = getOrderReceipt(orderId);
     const token = cached?.accessToken ?? getOrderAccess(orderId);
     if (cached) {
-      setReceipt(cached);
+      queueMicrotask(() => { if (!cancelled) setReceipt(cached); });
     }
 
     // Old links can be upgraded from a completed checkout snapshot. New
     // receipts also have a private cookie, so the bare URL works on revisit.
-    lookup(token).then((data) => {
+    lookup(orderId, token).then((data) => {
       if (cancelled) return;
       const updated = { ...data.receipt, accessToken: data.accessToken };
       // The old browser snapshot retains its exact product images if an
@@ -63,7 +63,6 @@ export function OrderConfirmationView({ orderId, embedded = false }: { orderId: 
     });
     return () => { cancelled = true; };
     // orderId is the only route input; each visit reads its own grant.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
   const copyOrderId = async () => {

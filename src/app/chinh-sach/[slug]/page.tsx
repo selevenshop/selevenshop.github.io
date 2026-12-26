@@ -1,4 +1,3 @@
-import React from "react";
 import { notFound } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 
@@ -13,23 +12,11 @@ const POLICY_PAGES: Record<string, { title: string; description: string }> = {
   },
   "van-chuyen": {
     title: "Chính Sách Vận Chuyển",
-    description: "Thông tin về giao nhận và vận chuyển đơn hàng tại Seleven Shop.",
+    description: "Nội dung đang cập nhật.",
   },
   "thanh-toan": {
     title: "Chính Sách Thanh Toán",
-    description: "Thông tin về các phương thức thanh toán tại Seleven Shop.",
-  },
-  "hoi-dap": {
-    title: "Hỏi Đáp",
-    description: "Câu trả lời cho các thắc mắc thường gặp khi mua hàng tại Seleven Shop.",
-  },
-  "cach-dat-hang": {
-    title: "Cách Đặt Hàng",
-    description: "Thông tin hướng dẫn đặt hàng tại Seleven Shop.",
-  },
-  "sua-chua": {
-    title: "Sửa Chữa",
-    description: "Thông tin dịch vụ sửa chữa sản phẩm tại Seleven Shop.",
+    description: "Nội dung đang cập nhật.",
   },
 };
 
@@ -128,31 +115,31 @@ export default async function PolicyPage({
   if (!policy) notFound();
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12 md:px-8 md:py-20">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto max-w-2xl scroll-mt-24 px-4 pt-10 pb-16 md:px-8 md:pt-14 md:pb-20">
+      <div className="flex items-center gap-2.5">
         {slug === "bao-hanh" && (
           <ShieldCheck
-            className="h-7 w-7 flex-shrink-0 text-[#1a1a1a]"
+            className="h-6 w-6 flex-shrink-0 text-[#163832]"
             strokeWidth={1.8}
             aria-hidden="true"
           />
         )}
-        <h1 className="text-2xl font-bold tracking-tight text-[#1a1a1a] md:text-3xl">
+        <h1 className="text-2xl font-bold tracking-tight text-[#163832] md:text-3xl">
           {policy.title}
         </h1>
       </div>
-      <p className="mt-3 text-lg leading-relaxed text-[#1a1a1a] md:text-xl">
+      <p className="mt-2.5 text-sm leading-relaxed text-[#526b66] md:text-base">
         {policy.description}
       </p>
       {slug === "bao-hanh" && (
-        <div className="mt-8 space-y-8">
+        <div className="mt-8 space-y-7">
           {WARRANTY_SECTIONS.map((section) => (
             <section key={section.title}>
-              <h2 className="text-2xl font-bold tracking-tight text-[#1a1a1a] md:text-3xl">
+              <h2 className="text-lg font-bold tracking-tight text-[#163832] md:text-xl">
                 {section.title}
               </h2>
               {section.items && (
-                <ul className="mt-3 list-disc space-y-2 pl-5 text-lg leading-relaxed text-[#1a1a1a] md:text-xl">
+                <ul className="mt-2.5 list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#1a1a1a] md:text-base">
                   {section.items.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
@@ -161,7 +148,7 @@ export default async function PolicyPage({
               {section.paragraphs?.map((paragraph) => (
                 <p
                   key={paragraph}
-                  className="mt-3 text-lg leading-relaxed text-[#1a1a1a] md:text-xl"
+                  className="mt-2.5 text-sm leading-relaxed text-[#1a1a1a] md:text-base"
                 >
                   {paragraph}
                 </p>
@@ -171,36 +158,36 @@ export default async function PolicyPage({
         </div>
       )}
       {slug === "doi-tra" && (
-        <div className="mt-8 space-y-8">
+        <div className="mt-8 space-y-7">
           {RETURN_SECTIONS.map((section) => (
             <section key={section.title}>
-              <h2 className="text-2xl font-bold tracking-tight text-[#1a1a1a] md:text-3xl">
+              <h2 className="text-lg font-bold tracking-tight text-[#163832] md:text-xl">
                 {section.title}
               </h2>
               {section.noticeBefore && (
-                <p className="mt-3 text-lg font-bold leading-relaxed text-red-600 md:text-xl">
+                <p className="mt-2.5 text-sm font-bold leading-relaxed text-red-600 md:text-base">
                   {section.noticeBefore}
                 </p>
               )}
               {section.noticeDetail && (
-                <p className="mt-2 text-lg leading-relaxed text-[#1a1a1a] md:text-xl">
+                <p className="mt-2 text-sm leading-relaxed text-[#1a1a1a] md:text-base">
                   {section.noticeDetail}
                 </p>
               )}
               {section.noticeAfter && (
-                <p className="mt-3 text-lg font-bold italic leading-relaxed text-red-600 md:text-xl">
+                <p className="mt-2.5 text-sm font-bold italic leading-relaxed text-red-600 md:text-base">
                   *{section.noticeAfter}*
                 </p>
               )}
               {section.items && (
-                <ul className="mt-3 list-disc space-y-2 pl-5 text-lg leading-relaxed text-[#1a1a1a] md:text-xl">
+                <ul className="mt-2.5 list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#1a1a1a] md:text-base">
                   {section.items.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
                 </ul>
               )}
               {section.noticeEnd && (
-                <p className="mt-3 text-lg font-bold italic leading-relaxed text-red-600 md:text-xl">
+                <p className="mt-2.5 text-sm font-bold italic leading-relaxed text-red-600 md:text-base">
                   *{section.noticeEnd}*
                 </p>
               )}

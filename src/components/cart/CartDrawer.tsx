@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+
+import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import Link from "next/link";
-import { X, Plus, Minus, Trash2, ShoppingBag, Eraser } from "lucide-react";
+import { X, Plus, Minus, Trash2, ShoppingBag } from "lucide-react";
 import { useCart } from "./CartContext";
 import { useProducts } from "@/hooks/useProducts";
 import { QuantityInput } from "@/components/ui/QuantityInput";
@@ -10,34 +11,8 @@ import { Price } from "@/components/ui/Price";
 
 export function CartDrawer() {
   const { products } = useProducts();
-  const { items, isOpen, closeCart, updateQuantity, removeItem, totalPrice, totalItems, clearCart } =
+  const { items, isOpen, closeCart, updateQuantity, removeItem, totalPrice, totalItems } =
     useCart();
-  const [clearConfirmationOpen, setClearConfirmationOpen] = useState(false);
-  const clearPopoverRef = useRef<HTMLDivElement>(null);
-
-  const confirmClearCart = () => {
-    clearCart();
-    setClearConfirmationOpen(false);
-  };
-
-  useEffect(() => {
-    if (!isOpen) setClearConfirmationOpen(false);
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!clearConfirmationOpen) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (
-        clearPopoverRef.current &&
-        !clearPopoverRef.current.contains(event.target as Node)
-      ) {
-        setClearConfirmationOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, [clearConfirmationOpen]);
-
   return (
     <div
       className={`fixed inset-0 z-[60] flex justify-end transition-opacity duration-300 ${
@@ -105,7 +80,7 @@ export function CartDrawer() {
                     onClick={closeCart}
                     className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-white"
                   >
-                    <img
+                    <StoreImage
                       src={colorVariant?.image || item.image}
                       alt={item.title}
                       className="h-full w-full object-contain p-2.5"
@@ -137,7 +112,7 @@ export function CartDrawer() {
                             style={{
                               backgroundColor: colorVariant?.hex ?? "#d1d5db",
                               backgroundImage: colorVariant?.swatchImage
-                                ? `url(${colorVariant.swatchImage})`
+                                ? `url(${catalogImage(colorVariant.swatchImage)})`
                                 : undefined,
                               backgroundSize: "cover",
                             }}

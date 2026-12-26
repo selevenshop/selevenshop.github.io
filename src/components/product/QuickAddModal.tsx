@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { StoreImage } from "@/components/ui/StoreImage";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { getWarrantyOptions, isWarrantyAvailable, Product } from "@/data/products";
@@ -151,7 +152,7 @@ export function QuickAddModal({
         {/* Product Header */}
         <div className="flex items-center gap-3.5">
           <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-2xl bg-white p-1.5">
-            <img
+            <StoreImage
               src={activeColor.image}
               alt={product.title}
               className="h-full w-full object-contain"

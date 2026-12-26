@@ -3,7 +3,7 @@ import {
   isWarrantyAvailable,
   type Product,
 } from "../data/products.ts";
-import type { OrderPayload } from "./google-sheets";
+import type { OrderPayload } from "./order-submission";
 
 export function validatedOrder(
   raw: OrderPayload,

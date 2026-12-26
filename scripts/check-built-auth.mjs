@@ -1,12 +1,13 @@
-global.AsyncLocalStorage = require("node:async_hooks").AsyncLocalStorage;
-const assert = require("node:assert/strict");
-const { NextRequest } = require("next/server");
-const otp = require("../.next/server/app/api/shop/session/otp/route.js")
-  .routeModule.userland;
-const session = require("../.next/server/app/api/shop/session/route.js")
-  .routeModule.userland;
-const orders = require("../.next/server/app/api/shop/orders/route.js")
-  .routeModule.userland;
+import { AsyncLocalStorage } from "node:async_hooks";
+import assert from "node:assert/strict";
+global.AsyncLocalStorage = AsyncLocalStorage;
+const { NextRequest } = await import("next/server.js");
+const otp = (await import("../.next/server/app/api/shop/session/otp/route.js"))
+  .default.routeModule.userland;
+const session = (await import("../.next/server/app/api/shop/session/route.js"))
+  .default.routeModule.userland;
+const orders = (await import("../.next/server/app/api/shop/orders/route.js"))
+  .default.routeModule.userland;
 
 Object.assign(process.env, {
   SHOP_SESSION_SECRET: "S".repeat(40),
@@ -20,10 +21,8 @@ const request = (body = {}, cookie = "") =>
     headers: { cookie, host: "example.invalid" },
     body: JSON.stringify(body),
   });
-let calls = 0,
-  alive = false;
+let alive = false;
 global.fetch = async (_, init) => {
-  calls++;
   const { action, sessionId, pagesAction, captcha } = JSON.parse(init.body);
   if (pagesAction === "send")
     return Response.json(

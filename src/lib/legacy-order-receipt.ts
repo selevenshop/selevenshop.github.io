@@ -1,6 +1,6 @@
 import type { CartItem } from "@/components/cart/CartContext";
 import type { OrderReceipt } from "@/lib/order-receipt";
-import type { OrderPayload } from "@/lib/google-sheets";
+import type { OrderPayload } from "@/lib/order-submission";
 import type { Product } from "@/data/products";
 
 const moneyValue = (value: string) => Number(value.replace(/[^0-9]/g, ""));

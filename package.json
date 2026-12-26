@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
-    "build": "next build --webpack",
+    "dev": "node scripts/build-images.mjs && next dev --webpack",
+    "build": "node scripts/build-images.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "check:security": "node scripts/check-shop-auth.mjs && node scripts/check-order-receipt.mjs && node scripts/check-prices.mjs && npm run build:gas && node scripts/check-pages.mjs",
@@ -27,6 +27,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0"
   }

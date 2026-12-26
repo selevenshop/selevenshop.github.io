@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,10 +10,7 @@ import {
   ChevronRight,
   Minus,
   Plus,
-  ShoppingCart,
   X,
-  ShieldCheck,
-  Truck,
 } from "lucide-react";
 import { getWarrantyOptions, isWarrantyAvailable, Product } from "@/data/products";
 import { Price } from "@/components/ui/Price";
@@ -40,7 +38,6 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
     () => getWarrantyOptions(product)[0]?.label ?? "3 Tháng"
   );
   const [selectedGalleryIdx, setSelectedGalleryIdx] = useState(0);
-  const [gallerySlideDirection, setGallerySlideDirection] = useState<1 | -1>(1);
   const [galleryCursor, setGalleryCursor] = useState<{
     x: number;
     y: number;
@@ -73,8 +70,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
     ? activeColor.gallery
     : product.gallery?.[0] === activeColor?.image
     ? product.gallery
-    : [activeColor?.image || "/images/placeholder.png"];
-  const activeImage = galleryImages[selectedGalleryIdx] || activeColor.image;
+    : [activeColor?.image || "/images/placeholder.svg"];
   const activeOption = product.options?.[selectedOptionIdx];
   const activePrice = activeOption?.price ?? product.price;
   const warrantyOptions = getWarrantyOptions(product);
@@ -119,7 +115,6 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
   };
 
   const changeGalleryImage = (direction: -1 | 1) => {
-    setGallerySlideDirection(direction);
     setSelectedGalleryIdx(
       (currentIdx) =>
         (currentIdx + direction + galleryImages.length) % galleryImages.length
@@ -167,7 +162,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
     );
   };
 
-  const hasMultipleVariants = true;
+
 
   const handleBuyNow = () => {
     handleAddToCart(false);
@@ -208,7 +203,6 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                     type="button"
                     onClick={() => {
                       if (idx === selectedGalleryIdx) return;
-                      setGallerySlideDirection(idx > selectedGalleryIdx ? 1 : -1);
                       setSelectedGalleryIdx(idx);
                     }}
                     aria-label={`View ${product.title} image ${idx + 1}`}
@@ -219,7 +213,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                         : "border-[#e5e5e3] hover:border-[#4ba89b]"
                     }`}
                   >
-                    <img
+                    <StoreImage
                       src={image}
                       alt=""
                       className="h-full w-full object-contain"
@@ -280,7 +274,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                     key={`${img}-${idx}`}
                     className="flex h-full w-full flex-shrink-0 items-center justify-center"
                   >
-                    <img
+                    <StoreImage full={idx === selectedGalleryIdx} loading={idx === selectedGalleryIdx ? "eager" : "lazy"}
                       src={img}
                       alt={`${product.title} - ${activeColor?.name ?? ""}`}
                       draggable={false}
@@ -392,7 +386,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                       : "border-[#e5e5e3] hover:border-[#4ba89b]"
                   }`}
                 >
-                  <img
+                  <StoreImage
                     src={color.image}
                     alt={color.name}
                     className="h-full w-full object-contain"
@@ -425,14 +419,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                     "old-new": "Cũ & Mới",
                   };
                   const label = labelMap[b.toLowerCase()] ?? b;
-                  const hasMultipleVariants = true;
-
-  const handleBuyNow = () => {
-    handleAddToCart();
-    router.push("/checkout");
-  };
-
-  return (
+                  return (
                     <span
                       key={b}
                       className="hidden rounded-full bg-[#f7c644] px-2.5 py-1 text-xs font-bold tracking-normal text-[#163832] lg:inline-flex"
@@ -537,7 +524,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                   style={{
                     backgroundColor: color.hex,
                     backgroundImage: color.swatchImage
-                      ? `url(${color.swatchImage})`
+                      ? `url(${catalogImage(color.swatchImage)})`
                       : undefined,
                     backgroundSize: "cover",
                   }}
@@ -554,14 +541,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               <div className="mt-2.5 flex flex-wrap gap-3.5">
                 {product.options.map((option, idx) => {
                   const available = isOptionAvailable(idx, activeColor.name);
-                  const hasMultipleVariants = true;
-
-  const handleBuyNow = () => {
-    handleAddToCart();
-    router.push("/checkout");
-  };
-
-  return (
+                  return (
                     <button
                       key={option.label}
                       type="button"
@@ -603,14 +583,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                   activeColor.name,
                   activeOption?.label
                 );
-                const hasMultipleVariants = true;
-
-  const handleBuyNow = () => {
-    handleAddToCart();
-    router.push("/checkout");
-  };
-
-  return (
+                  return (
                   <button
                     key={warranty.label}
                     type="button"
@@ -748,8 +721,8 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
 
               <div className="flex items-center gap-3 pt-1">
                 <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl bg-white p-1.5">
-                  <img
-                    src={activeColor?.image || "/images/placeholder.png"}
+                  <StoreImage
+                    src={activeColor?.image || "/images/placeholder.svg"}
                     alt={product.title}
                     className="h-full w-full object-contain"
                   />
@@ -790,7 +763,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                       style={{
                         backgroundColor: color.hex,
                         backgroundImage: color.swatchImage
-                          ? `url(${color.swatchImage})`
+                          ? `url(${catalogImage(color.swatchImage)})`
                           : undefined,
                         backgroundSize: "cover",
                       }}
@@ -913,10 +886,8 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                 if (mobileSheetMode === "cart") {
                   handleAddToCart();
                   setMobileSheetMode(null);
-                } else if (hasMultipleVariants) {
-                  setMobileSheetMode("cart");
                 } else {
-                  handleAddToCart();
+                  setMobileSheetMode("cart");
                 }
               }}
               aria-label="Thêm Giỏ Hàng"
@@ -963,10 +934,8 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                 if (mobileSheetMode === "buy") {
                   handleBuyNow();
                   setMobileSheetMode(null);
-                } else if (hasMultipleVariants) {
-                  setMobileSheetMode("buy");
                 } else {
-                  handleBuyNow();
+                  setMobileSheetMode("buy");
                 }
               }}
               className={`inline-flex flex-col items-center justify-center rounded-full bg-[#1a1a1a] py-2.5 text-white transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-black/85 cursor-pointer overflow-hidden whitespace-nowrap ${

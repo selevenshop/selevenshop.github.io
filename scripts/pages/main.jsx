@@ -4,24 +4,45 @@ import { usePathname } from "./navigation";
 import { CartProvider } from "@/components/cart/CartContext";
 import { LayoutShell } from "@/components/layout/LayoutShell";
 import { HomeView } from "@/components/views/HomeView";
-import { CollectionView } from "@/components/views/CollectionView";
-import { CheckoutView } from "@/components/views/CheckoutView";
-import { ProductDetailView } from "@/components/product/ProductDetailView";
-import { OrderLookupView } from "@/components/order/OrderLookupView";
-import { OrderConfirmationView } from "@/components/order/OrderConfirmationView";
 import { useProducts } from "@/hooks/useProducts";
 import { isOrderId, isOrderPhone } from "@/lib/order-search";
-import Auth from "@/app/auth/page";
-import Shop from "@/app/shop/ShopShell";
-import { SanPhamView } from "@/components/shop/SanPhamView";
-import { DonHangView } from "@/components/shop/DonHangView";
-import Revenue from "@/app/shop/doanh-thu/page";
 import About from "@/app/seleven-shop/page";
-import Contact from "@/app/pages/contact/page";
-import Faq from "@/app/pages/faqs/page";
 import Policy from "@/app/chinh-sach/[slug]/page";
 import Support from "@/app/ho-tro/[slug]/page";
 import NotFound from "@/app/not-found";
+const CheckoutView = React.lazy(() =>
+  import("@/components/views/CheckoutView").then((m) => ({
+    default: m.CheckoutView,
+  })),
+);
+const ProductDetailView = React.lazy(() =>
+  import("@/components/product/ProductDetailView").then((m) => ({
+    default: m.ProductDetailView,
+  })),
+);
+const OrderLookupView = React.lazy(() =>
+  import("@/components/order/OrderLookupView").then((m) => ({
+    default: m.OrderLookupView,
+  })),
+);
+const OrderConfirmationView = React.lazy(() =>
+  import("@/components/order/OrderConfirmationView").then((m) => ({
+    default: m.OrderConfirmationView,
+  })),
+);
+const Auth = React.lazy(() => import("@/app/auth/page"));
+const Shop = React.lazy(() => import("@/app/shop/ShopShell"));
+const SanPhamView = React.lazy(() =>
+  import("@/components/shop/SanPhamView").then((m) => ({
+    default: m.SanPhamView,
+  })),
+);
+const DonHangView = React.lazy(() =>
+  import("@/components/shop/DonHangView").then((m) => ({
+    default: m.DonHangView,
+  })),
+);
+const Revenue = React.lazy(() => import("@/app/shop/doanh-thu/page"));
 function Detail({ handle }) {
   const { products, isFetching } = useProducts();
   const product = products.find((p) => p.handle === handle);
@@ -70,22 +91,27 @@ function route(path) {
     return <OrderConfirmationView orderId={a.slice(9)} />;
   if (["order", "search", "phone"].includes(a)) {
     const query = b || "";
-    const phoneMode = a === "phone" || query === "phone" || query.startsWith("phone=");
-    const value = phoneMode ? query.replace(/^phone=/, "") : query.replace(/^order=/, "");
+    const phoneMode =
+      a === "phone" || query === "phone" || query.startsWith("phone=");
+    const value = phoneMode
+      ? query.replace(/^phone=/, "")
+      : query.replace(/^order=/, "");
     return (
       <OrderLookupView
         mode={phoneMode ? "phone" : "order"}
-        value={(phoneMode ? isOrderPhone(value) : isOrderId(value)) ? value : ""}
+        value={
+          (phoneMode ? isOrderPhone(value) : isOrderId(value)) ? value : ""
+        }
       />
     );
   }
   if (a === "chinh-sach" || a === "ho-tro")
     return <Info render={a === "ho-tro" ? Support : Policy} slug={b} />;
   if (a === "seleven-shop" || path === "/pages/about-us") return <About />;
-  if (path === "/pages/faqs") return <Faq />;
-  if (path === "/pages/contact") return <Contact />;
+  if (path === "/pages/faqs") return <Info render={Support} slug="hoi-dap" />;
+  if (path === "/pages/contact") return <About />;
   if (!a || path === "/collections/shop-all") return <HomeView />;
-  if (a === "collections") return <CollectionView handle={b} />;
+  if (a === "collections") return <HomeView activeTab={b} />;
   if (a === "products" || c) return <Detail handle={c || b} />;
   if (b || a === "dau-thu") return <HomeView category={a} activeTab={b} />;
   return <NotFound />;
@@ -95,7 +121,16 @@ function Root() {
   return (
     <CartProvider>
       <LayoutShell>
-        <React.Fragment key={path}>{route(path)}</React.Fragment>
+        <React.Suspense
+          key={path}
+          fallback={
+            <p role="status" className="p-8">
+              Đang tải…
+            </p>
+          }
+        >
+          {route(path)}
+        </React.Suspense>
       </LayoutShell>
     </CartProvider>
   );

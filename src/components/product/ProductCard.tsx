@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import React, { useState } from "react";
 import Link from "next/link";
 import { Product } from "@/data/products";
@@ -8,9 +9,10 @@ import { QuickAddModal } from "@/components/product/QuickAddModal";
 
 interface ProductCardProps {
   product: Product;
+  priority?: boolean;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, priority }: ProductCardProps) {
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -34,8 +36,8 @@ export function ProductCard({ product }: ProductCardProps) {
           {!imgLoaded && (
             <div className="pointer-events-none absolute inset-0 rounded-2xl bg-[#f3efe8] animate-pulse" />
           )}
-          <img
-            src={activeColor?.image || "/images/placeholder.png"}
+          <StoreImage loading={priority ? "eager" : "lazy"}
+            src={activeColor?.image || "/images/placeholder.svg"}
             alt={`${product.title} - ${activeColor?.name ?? ""}`}
             draggable={false}
             onLoad={() => setImgLoaded(true)}
@@ -241,7 +243,7 @@ export function ProductCard({ product }: ProductCardProps) {
               style={{
                 backgroundColor: color.hex,
                 backgroundImage: color.swatchImage
-                  ? `url(${color.swatchImage})`
+                  ? `url(${catalogImage(color.swatchImage)})`
                   : undefined,
                 backgroundSize: "cover",
               }}

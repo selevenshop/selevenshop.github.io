@@ -1,5 +1,5 @@
 import type { CartItem } from "@/components/cart/CartContext";
-import type { OrderPayload } from "@/lib/google-sheets";
+import type { OrderPayload } from "@/lib/order-submission";
 
 export interface OrderReceipt {
   orderId: string;

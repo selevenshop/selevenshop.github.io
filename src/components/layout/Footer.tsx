@@ -1,30 +1,8 @@
-import React from "react";
+import { StoreImage } from "@/components/ui/StoreImage";
 import Link from "next/link";
 import { FOOTER_LINKS } from "@/data/site";
 import { GEAR_CATE } from "@/data/collections";
 import { SelevenLogo } from "@/components/ui/SelevenLogo";
-import {
-  CircleHelp,
-  CreditCard,
-  RefreshCw,
-  ShieldCheck,
-  Mouse,
-  Keyboard,
-  Headphones,
-  MessageSquarePlus,
-  Speaker,
-  ShoppingCart,
-  Truck,
-  Wrench,
-} from "lucide-react";
-
-const PRODUCT_ICONS = {
-  mouse: Mouse,
-  keyboard: Keyboard,
-  headphones: Headphones,
-  speaker: Speaker,
-};
-
 export function Footer() {
   return (
     <footer className="px-4 pb-6 pt-8 md:px-8 md:pt-10">
@@ -176,7 +154,7 @@ export function Footer() {
                   className="flex flex-col hover:text-white transition-colors"
                 >
                   <span className="flex items-center gap-2 whitespace-nowrap font-bold text-white">
-                    <img
+                    <StoreImage
                       src="/images/facebook-logo.svg"
                       alt=""
                       aria-hidden="true"
@@ -193,7 +171,7 @@ export function Footer() {
                   className="flex flex-col hover:text-white transition-colors"
                 >
                   <span className="flex items-center gap-2 whitespace-nowrap font-bold text-white">
-                    <img
+                    <StoreImage
                       src="/images/facebook-logo.svg"
                       alt=""
                       aria-hidden="true"

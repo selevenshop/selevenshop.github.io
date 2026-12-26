@@ -58,7 +58,7 @@ export function DonHangView() {
   }, [authorized, page, query]);
   useEffect(() => {
     const controller = new AbortController();
-    void reload(false, controller.signal);
+    queueMicrotask(() => { if (!controller.signal.aborted) void reload(false, controller.signal); });
     return () => controller.abort();
   }, [reload]);
   useEffect(() => {

@@ -1,9 +1,4 @@
-import React from "react";
-import { HeroSlideshow } from "@/components/home/HeroSlideshow";
-import { CollectionSlider } from "@/components/home/CollectionSlider";
-import { BrandStoryRichText } from "@/components/home/BrandStoryRichText";
-import { BestSellersSection } from "@/components/home/BestSellersSection";
-import { ScrollReveal } from "@/components/ui/ScrollReveal";
+import { ProductCatalog } from "@/components/home/ProductCatalog";
 
 export function HomeView({
   category = "chuot",
@@ -12,9 +7,5 @@ export function HomeView({
   category?: string;
   activeTab?: string;
 }) {
-  return (
-    <>
-      <BestSellersSection category={category} activeTab={activeTab} />
-    </>
-  );
+  return <ProductCatalog category={category} activeTab={activeTab} />;
 }

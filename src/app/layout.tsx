@@ -49,9 +49,36 @@ const instrumentSans = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "tineeOWL Cases",
+  title: {
+    default: "Seleven Shop | Gaming Gear 2nd & New",
+    template: "%s | Seleven Shop",
+  },
   description:
-    "Elegant. Functional. Sustainable. Texture you can feel. Minimalist by design.",
+    "Seleven Shop chuyên kinh doanh gaming gear & office gear chính hãng đã qua sử dụng (2nd) và mới 100% — chuột, bàn phím, tai nghe, webcam, loa Logitech giá tốt, bảo hành rõ ràng.",
+  keywords: [
+    "Seleven Shop",
+    "gaming gear 2nd",
+    "chuột Logitech cũ",
+    "chuột gaming cũ",
+    "bàn phím cơ cũ",
+    "tai nghe gaming",
+    "office gear",
+    "gear chính hãng giá tốt",
+  ],
+  openGraph: {
+    title: "Seleven Shop | Gaming Gear 2nd & New",
+    description:
+      "Chuyên gaming gear & office gear chính hãng 2nd và mới 100% — chuột, bàn phím, tai nghe, webcam, loa Logitech giá tốt, bảo hành rõ ràng.",
+    siteName: "Seleven Shop",
+    locale: "vi_VN",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Seleven Shop | Gaming Gear 2nd & New",
+    description:
+      "Chuyên gaming gear & office gear chính hãng 2nd và mới 100% — giá tốt, bảo hành rõ ràng.",
+  },
 };
 
 export default function RootLayout({
@@ -60,7 +87,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${notie.variable} ${instrumentSans.variable}`}>
+    <html lang="vi" className={`${notie.variable} ${instrumentSans.variable}`}>
       <body className="min-h-screen bg-[#fdf7ee] text-[#163832] antialiased">
         <CartProvider>
           <LayoutShell>{children}</LayoutShell>

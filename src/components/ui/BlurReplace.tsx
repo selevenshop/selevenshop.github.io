@@ -30,54 +30,24 @@ export function BlurReplace({
   animateOnMount = false,
   className = "",
 }: BlurReplaceProps) {
-  const [current, setCurrent] = useState<{
-    key: string | number;
-    content: React.ReactNode;
-    animateIn: boolean;
-  }>({
-    key: replaceKey,
-    content: children,
-    animateIn: animateOnMount,
-  });
-
-  const [exiting, setExiting] = useState<{
-    key: string | number;
-    content: React.ReactNode;
-    id: number;
-  } | null>(null);
-
-  const prevKeyRef = useRef<string | number>(replaceKey);
-  const exitIdRef = useRef(0);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previous = useRef({key: replaceKey, content: children});
+  const [current, setCurrent] = useState({key: replaceKey, animateIn: animateOnMount});
+  const [exiting, setExiting] = useState<typeof previous.current | null>(null);
 
   useEffect(() => {
-    if (prevKeyRef.current === replaceKey) {
-      setCurrent((prev) => ({ ...prev, content: children }));
-      return;
+    const old = previous.current;
+    previous.current = {key: replaceKey, content: children};
+    if (old.key !== replaceKey) {
+      setExiting(old);
+      setCurrent({key: replaceKey, animateIn: true});
     }
-
-    const oldContent = current.content;
-    const oldKey = prevKeyRef.current;
-    prevKeyRef.current = replaceKey;
-
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-    }
-
-    exitIdRef.current += 1;
-    setExiting({ key: oldKey, content: oldContent, id: exitIdRef.current });
-    setCurrent({ key: replaceKey, content: children, animateIn: true });
-
-    timeoutRef.current = setTimeout(() => {
-      setExiting(null);
-    }, duration);
-  }, [replaceKey, children, duration]);
+  }, [replaceKey, children]);
 
   useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
-  }, []);
+    if (!exiting) return;
+    const timer = window.setTimeout(() => setExiting(null), duration);
+    return () => window.clearTimeout(timer);
+  }, [exiting, duration]);
 
   const Tag = as;
   const displayClass = as === "span" ? "inline-flex" : "flex";
@@ -93,7 +63,7 @@ export function BlurReplace({
     >
       {exiting && (
         <Tag
-          key={`exit-${exiting.key}-${exiting.id}`}
+          key={`exit-${exiting.key}`}
           aria-hidden
           className={`pointer-events-none absolute inset-0 flex ${alignClass} ${wrapClass} will-change-[filter,opacity]`}
           style={{
@@ -116,7 +86,7 @@ export function BlurReplace({
             : undefined
         }
       >
-        {current.content}
+        {children}
       </Tag>
     </Tag>
   );

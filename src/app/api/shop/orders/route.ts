@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { SHOP_ORDER_COOKIE } from "@/lib/shop-order-auth";
 import { isOrderId, type OrderReceipt } from "@/lib/order-receipt";
 import { legacyOrderReceipt } from "@/lib/legacy-order-receipt";
-import { getProductsFromSheet } from "@/lib/googleSheets";
+import { getProductsFromSheet } from "@/lib/product-catalog";
 import {
   isFreshShopOrderPage,
   shopOrdersCacheKey,

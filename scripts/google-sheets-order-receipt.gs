@@ -1,18 +1,3 @@
-// Merge these helpers into SELEVEN_API (deployed as version 11).
-// Inside existing doPost after parsing request AND acquiring the script lock:
-// const securityResult = dispatchShopSecurity(request);
-// if (securityResult) return securityResult;
-// if (request.action === "getOrderReceipt") return lookupOrderReceipt(ss, request);
-// if (request.action === "listOrderIdsByPhone") return listOrderIdsByPhone(ss, request);
-// if (request.action === "requestShopOtp") return requestShopOtp(request);
-// if (request.action === "verifyShopOtp") return verifyShopOtp(request);
-// if (request.action === "listShopOrders") return listShopOrders(ss, request);
-// if (request.action === "formatOrderHeader") return formatOrderHeader(ss, request);
-// After writing the five order columns and before SpreadsheetApp.flush():
-// if (request.receipt && request.receipt.orderId === row[0]) saveReceiptSnapshot(orders, last + 1, request.receipt);
-// After SpreadsheetApp.flush() for a newly inserted order: sendShopOrderNotification(row);
-// For product mutations, verify request.secret before writing.
-// Keep the existing script lock and jsonOutput helper. Never expose Order via doGet.
 const RECEIPT_NOTE_PREFIX = "SELEVEN_RECEIPT_V1:";
 function saveReceiptSnapshot(sheet, rowNumber, receipt) {
   const json = JSON.stringify(receipt);
@@ -95,8 +80,9 @@ function listShopOrders(ss, request) {
   const sheet = ss.getSheetByName("Order");
   const pageSize = 25;
   const page = Math.max(1, Math.min(10000, Math.floor(Number(request.page) || 1)));
-  if (!sheet || sheet.getLastRow() < 2) return jsonOutput({ok:true, orders:[], total:0, page:page, pageSize:pageSize});
-  const range = sheet.getRange(2,1,sheet.getLastRow()-1,5);
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (lastRow < 2) return jsonOutput({ok:true, orders:[], total:0, page:page, pageSize:pageSize});
+  const range = sheet.getRange(2,1,lastRow-1,5);
   const rows = range.getDisplayValues();
   const query = String(request.query || "").trim().toLowerCase().slice(0,100);
   const ids = [];
@@ -106,11 +92,23 @@ function listShopOrders(ss, request) {
     if (query && ![row[0],row[3]].some(value=>String(value).toLowerCase().includes(query))) continue;
     ids.push(i);
   }
-  const orders = ids.slice((page-1)*pageSize,page*pageSize).map(i=>{
+  const selected = ids.slice((page-1)*pageSize,page*pageSize);
+  // Group nearby matches and bound memory even for sparse search results.
+  const notesByRow = new Map();
+  for (let start = 0; start < selected.length;) {
+    const high = selected[start];
+    let end = start + 1;
+    while (end < selected.length && high - selected[end] < pageSize) end++;
+    const low = selected[end - 1];
+    const notes = sheet.getRange(low + 2, 1, high - low + 1, 5).getNotes();
+    for (let j = start; j < end; j++) notesByRow.set(selected[j], notes[selected[j] - low]);
+    start = end;
+  }
+  const orders = selected.map(i=>{
     const row=rows[i];
     let receipt=null;
     try {
-      const notes=sheet.getRange(i+2,1,1,5).getNotes()[0];
+      const notes=notesByRow.get(i);
       const json=notes.filter(note=>note.startsWith(RECEIPT_NOTE_PREFIX)).map(note=>note.slice(RECEIPT_NOTE_PREFIX.length)).join("");
       if (json) { const parsed=JSON.parse(json); if (parsed.orderId===row[0]) receipt=parsed; }
     } catch (error) {}

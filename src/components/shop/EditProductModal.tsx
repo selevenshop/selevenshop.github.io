@@ -1,11 +1,10 @@
 "use client";
 
+import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
   GripVertical,
-  Info,
-  Layers,
   List,
   Pencil,
   Plus,
@@ -301,9 +300,10 @@ export function EditProductModal({
     };
   }, []);
 
+  const nextUid = useRef(0);
   const handleAddOption = (colorName: string) => {
     const newRow: EditableOptionRow = {
-      uid: `${colorName}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      uid: `${colorName}-new-${++nextUid.current}`,
       label: "Cũ 98%",
       priceThousands: priceToThousands(product.price),
       desc: getPresetDesc("Cũ 98%", colorName),
@@ -379,6 +379,7 @@ export function EditProductModal({
 
   const handleAddImage = (colorName: string, file: File) => {
     const previewUrl = URL.createObjectURL(file);
+    const uid = `${colorName}-img-new-${++nextUid.current}`;
     setColorImages((prev) => {
       const current = prev[colorName] ?? [];
       const prefix = getColorFilePrefix(colorName, current[0]?.fileName);
@@ -386,7 +387,7 @@ export function EditProductModal({
       const next = [
         ...current,
         {
-          uid: `${colorName}-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          uid,
           previewUrl,
           fileName: `${prefix}-${current.length + 1}.${ext}`,
         },
@@ -549,7 +550,7 @@ export function EditProductModal({
                           style={{
                             backgroundColor: color.hex,
                             backgroundImage: color.swatchImage
-                              ? `url(${color.swatchImage})`
+                              ? `url(${catalogImage(color.swatchImage)})`
                               : undefined,
                             backgroundSize: "cover",
                           }}
@@ -798,7 +799,7 @@ export function EditProductModal({
                           style={{
                             backgroundColor: color.hex,
                             backgroundImage: color.swatchImage
-                              ? `url(${color.swatchImage})`
+                              ? `url(${catalogImage(color.swatchImage)})`
                               : undefined,
                             backgroundSize: "cover",
                           }}
@@ -832,7 +833,7 @@ export function EditProductModal({
                           className="group relative flex flex-col overflow-hidden rounded-2xl bg-white p-2"
                         >
                           <label className="relative flex aspect-square w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-[#f3f4f6] p-1.5">
-                            <img
+                            <StoreImage
                               src={img.previewUrl}
                               alt={img.fileName}
                               className="h-full w-full object-contain"

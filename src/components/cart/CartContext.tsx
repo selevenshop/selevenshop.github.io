@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { PRODUCTS } from "@/data/products";
+
 
 export interface CartItem {
   productId: string;
@@ -38,7 +38,7 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
-const STORAGE_KEY = "tineeowl_cart_v1";
+const STORAGE_KEY = "seleven_cart_v1";
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -47,37 +47,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const syncedItems = React.useRef<CartItem[] | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const savedItems = JSON.parse(saved) as CartItem[];
-        setItems(
-          savedItems.map((item) => {
-            const itemWithWarranty = { ...item, warranty: item.warranty || "3 Tháng" };
-            const product = PRODUCTS.find((entry) => entry.handle === item.handle);
-            if (!product) return itemWithWarranty;
-
-            const cleanTitle = item.option
-              ? item.title.replace(` (${item.option})`, "")
-              : item.title;
-            if (item.option) return { ...itemWithWarranty, title: cleanTitle };
-            if (product.options?.length !== 1) return itemWithWarranty;
-
-            const option = product.options[0];
-            return {
-              ...itemWithWarranty,
-              productId: `${product.id}-${option.label}`,
-              title: product.title,
-              option: option.label,
-              price: option.price ?? product.price,
-            };
-          })
-        );
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+        if (Array.isArray(saved) && saved.length) {
+          setItems(saved.map(item => ({ ...item, warranty: item.warranty || "3 Tháng" })));
+        }
+      } catch {
+        // Storage may be disabled.
       }
-    } catch {
-      // ignore storage errors
-    }
-    setHydrated(true);
+      setHydrated(true);
+    });
 
     const syncCart = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY && event.key !== null) return;
@@ -92,7 +74,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }
     };
     window.addEventListener("storage", syncCart);
-    return () => window.removeEventListener("storage", syncCart);
+    return () => { active = false; window.removeEventListener("storage", syncCart); };
   }, []);
 
   useEffect(() => {

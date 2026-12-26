@@ -1,6 +1,6 @@
 import { activeSession } from "@/lib/shop-security";
 import { NextRequest, NextResponse } from "next/server";
-import { getProductsFromSheet } from "@/lib/googleSheets";
+import { getProductsFromSheet } from "@/lib/product-catalog";
 import { SHOP_ORDER_COOKIE } from "@/lib/shop-order-auth";
 
 export const dynamic = "force-dynamic";

@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreImage } from "@/components/ui/StoreImage";
 import {
   useState,
   FormEvent,
@@ -254,7 +255,7 @@ export default function AuthPage() {
             </label>
             <div className="my-2 flex items-center gap-2">
               {image && (
-                <img
+                <StoreImage
                   alt="Ảnh xác nhận gồm 5 số"
                   width={200}
                   height={64}

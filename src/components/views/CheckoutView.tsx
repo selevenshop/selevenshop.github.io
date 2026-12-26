@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreImage } from "@/components/ui/StoreImage";
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartContext";
 import { Price } from "@/components/ui/Price";
-import { submitOrderToGoogleSheet, type OrderPayload } from "@/lib/google-sheets";
+import { submitOrderToGoogleSheet, type OrderPayload } from "@/lib/order-submission";
 import { rememberOrderReceipt, isOrderId } from "@/lib/order-receipt";
 import { OrderProductLine } from "@/components/order/OrderProductLine";
 
@@ -84,33 +85,38 @@ export function CheckoutView() {
   }, []);
 
   useEffect(() => {
-    try {
-      const savedDraft = window.localStorage.getItem(CHECKOUT_DRAFT_KEY);
-      if (savedDraft) {
-        const draft = JSON.parse(savedDraft) as Partial<{
-          customerName: string;
-          phone: string;
-          address: string;
-          note: string;
-          provinceCode: string;
-          wardCode: string;
-        }>;
-        if (typeof draft.customerName === "string") setCustomerName(draft.customerName);
-        if (typeof draft.phone === "string") setPhone(draft.phone);
-        if (typeof draft.address === "string") setAddress(draft.address);
-        if (typeof draft.note === "string") setNote(draft.note);
-        if (typeof draft.provinceCode === "string") setProvinceCode(draft.provinceCode);
-        if (typeof draft.wardCode === "string") pendingWardCodeRef.current = draft.wardCode;
-      }
-    } catch {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
       try {
-        window.localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+        const savedDraft = window.localStorage.getItem(CHECKOUT_DRAFT_KEY);
+        if (savedDraft) {
+          const draft = JSON.parse(savedDraft) as Partial<{
+            customerName: string;
+            phone: string;
+            address: string;
+            note: string;
+            provinceCode: string;
+            wardCode: string;
+          }>;
+          if (typeof draft.customerName === "string") setCustomerName(draft.customerName);
+          if (typeof draft.phone === "string") setPhone(draft.phone);
+          if (typeof draft.address === "string") setAddress(draft.address);
+          if (typeof draft.note === "string") setNote(draft.note);
+          if (typeof draft.provinceCode === "string") setProvinceCode(draft.provinceCode);
+          if (typeof draft.wardCode === "string") pendingWardCodeRef.current = draft.wardCode;
+        }
       } catch {
-        // Ignore inaccessible browser storage.
+        try {
+          window.localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+        } catch {
+          // Ignore inaccessible browser storage.
+        }
+      } finally {
+        setCheckoutDraftLoaded(true);
       }
-    } finally {
-      setCheckoutDraftLoaded(true);
-    }
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -173,16 +179,14 @@ export function CheckoutView() {
     setPaymentModalOpen(true);
   };
 
-  useEffect(() => {
-    if (!receiptFile) {
-      setReceiptPreviewUrl("");
-      return;
-    }
+  const selectReceipt = (file: File | null) => {
+    setReceiptFile(file);
+    setReceiptPreviewUrl(file ? URL.createObjectURL(file) : "");
+  };
 
-    const previewUrl = URL.createObjectURL(receiptFile);
-    setReceiptPreviewUrl(previewUrl);
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [receiptFile]);
+  useEffect(() => () => {
+    if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
+  }, [receiptPreviewUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -200,6 +204,7 @@ export function CheckoutView() {
             province.ten.toLocaleLowerCase("vi").includes("hồ chí minh"),
           );
           if (hoChiMinhCity) {
+            setWardLoading(true);
             setProvinceCode((current) => current || hoChiMinhCity.ma_tinh);
           }
         }
@@ -217,22 +222,14 @@ export function CheckoutView() {
   }, []);
 
   useEffect(() => {
-    if (!provinceCode) {
-      setWards([]);
-      setWardCode("");
-      setWardLoading(false);
-      return;
-    }
+    if (!provinceCode) return;
 
     const province = provinces.find((item) => item.ma_tinh === provinceCode);
     const provinceSlug = province?.url.split("/").filter(Boolean).at(-1);
     if (!provinceSlug) return;
 
     let cancelled = false;
-    setWardCode("");
-    setWards([]);
-    setWardLoading(true);
-    setAddressDataError(false);
+
 
     fetch(`${ADMIN_DATA_URL}/xa/${provinceSlug}.json`)
       .then((response) => {
@@ -417,7 +414,14 @@ export function CheckoutView() {
                     required
                     value={provinceCode}
                     disabled={provinceLoading || addressDataError}
-                    onChange={(e) => setProvinceCode(e.target.value)}
+                    onChange={(e) => {
+                      pendingWardCodeRef.current = "";
+                      setWardCode("");
+                      setWards([]);
+                      setWardLoading(Boolean(e.target.value));
+                      setAddressDataError(false);
+                      setProvinceCode(e.target.value);
+                    }}
                     className="h-[42px] w-full appearance-none rounded-xl border border-[#e5e5e3] bg-white py-2.5 pl-4 pr-10 text-sm outline-none focus:border-[#1a1a1a]"
                   >
                     {[...provinces]
@@ -667,7 +671,7 @@ export function CheckoutView() {
                   <div className="grid grid-cols-[9fr_11fr] items-stretch gap-5 sm:gap-6">
                     <div className="flex h-full flex-col items-center justify-start">
                       <div className="relative mx-auto w-full max-w-[136px] sm:max-w-[176px]">
-                        <img
+                        <StoreImage
                           src="/images/qr-banking.jpg"
                           alt="Mã QR chuyển khoản"
                           className="h-auto w-full object-contain"
@@ -708,14 +712,14 @@ export function CheckoutView() {
                           onChange={(event) => {
                             const file = event.target.files?.[0];
                             if (!file) return;
-                            setReceiptFile(file);
+                            selectReceipt(file);
                             setReceiptError(false);
                             event.currentTarget.value = "";
                           }}
                         />
                         {receiptPreviewUrl ? (
                           <div className="group relative max-w-[220px] overflow-hidden rounded-xl border border-[#e5e5e3]">
-                            <img
+                            <StoreImage
                               src={receiptPreviewUrl}
                               alt="Ảnh chuyển khoản đã chọn"
                               className="h-[100px] w-full object-contain"
@@ -728,7 +732,7 @@ export function CheckoutView() {
                             </label>
                             <button
                               type="button"
-                              onClick={() => setReceiptFile(null)}
+                              onClick={() => selectReceipt(null)}
                               aria-label="Xóa ảnh chuyển khoản"
                               className="absolute right-2 top-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-[#1a1a1a] shadow-sm transition-colors hover:bg-white"
                             >
@@ -751,7 +755,7 @@ export function CheckoutView() {
                   <div className="grid grid-cols-[9fr_11fr] items-stretch gap-5 sm:gap-6">
                     <div className="flex h-full flex-col items-center justify-start">
                       <div className="relative mx-auto w-full max-w-[136px] sm:max-w-[176px]">
-                        <img
+                        <StoreImage
                           src="/images/qr-banking.jpg"
                           alt="Mã QR chuyển khoản"
                           className="h-auto w-full object-contain"
@@ -829,14 +833,14 @@ export function CheckoutView() {
                           onChange={(event) => {
                             const file = event.target.files?.[0];
                             if (!file) return;
-                            setReceiptFile(file);
+                            selectReceipt(file);
                             setReceiptError(false);
                             event.currentTarget.value = "";
                           }}
                         />
                         {receiptPreviewUrl ? (
                           <div className="group relative max-w-[220px] overflow-hidden rounded-xl border border-[#e5e5e3]">
-                            <img
+                            <StoreImage
                               src={receiptPreviewUrl}
                               alt="Ảnh chuyển khoản cọc đã chọn"
                               className="h-[100px] w-full object-contain"
@@ -849,7 +853,7 @@ export function CheckoutView() {
                             </label>
                             <button
                               type="button"
-                              onClick={() => setReceiptFile(null)}
+                              onClick={() => selectReceipt(null)}
                               aria-label="Xóa ảnh chuyển khoản cọc"
                               className="absolute right-2 top-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 text-[#1a1a1a] shadow-sm transition-colors hover:bg-white"
                             >

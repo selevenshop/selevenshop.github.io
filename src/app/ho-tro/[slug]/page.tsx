@@ -1,6 +1,4 @@
-import React from "react";
 import { notFound } from "next/navigation";
-import { FaqSection } from "@/components/home/FaqSection";
 
 const SUPPORT_PAGES: Record<string, { title: string; description: string }> = {
   "hoi-dap": {
@@ -9,15 +7,15 @@ const SUPPORT_PAGES: Record<string, { title: string; description: string }> = {
   },
   "dat-hang": {
     title: "Đặt Hàng",
-    description: "Hướng dẫn đặt hàng tại Seleven Shop.",
+    description: "Nội dung đang cập nhật.",
   },
   "sua-chua": {
     title: "Sửa Chữa",
-    description: "Thông tin dịch vụ sửa chữa sản phẩm tại Seleven Shop.",
+    description: "Nội dung đang cập nhật.",
   },
   "gop-y": {
     title: "Góp Ý",
-    description: "Gửi góp ý để Seleven Shop cải thiện sản phẩm và dịch vụ.",
+    description: "Nội dung đang cập nhật.",
   },
 };
 
@@ -32,26 +30,23 @@ export default async function SupportPage({
 
   if (slug === "hoi-dap") {
     return (
-      <>
-        <div className="mx-auto max-w-2xl px-4 pt-12 md:px-8 md:pt-20">
-          <h1 className="text-3xl font-bold tracking-tight text-[#1a1a1a]">
-            {supportPage.title}
-          </h1>
-          <p className="mt-3 text-base leading-relaxed text-[#1a1a1a]">
-            {supportPage.description}
-          </p>
-        </div>
-        <FaqSection />
-      </>
+      <div className="mx-auto max-w-2xl scroll-mt-24 px-4 pt-10 pb-16 md:px-8 md:pt-14 md:pb-20">
+        <h1 className="text-center text-2xl font-bold tracking-tight text-[#163832] md:text-3xl">
+          {supportPage.title}
+        </h1>
+        <p className="mt-2.5 text-center text-sm leading-relaxed text-[#526b66] md:text-base">
+          Nội dung đang cập nhật.
+        </p>
+      </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-12 md:px-8 md:py-20">
-      <h1 className="text-3xl font-bold tracking-tight text-[#1a1a1a]">
+    <div className="mx-auto max-w-2xl scroll-mt-24 px-4 pt-10 pb-16 md:px-8 md:pt-14 md:pb-20">
+      <h1 className="text-2xl font-bold tracking-tight text-[#163832] md:text-3xl">
         {supportPage.title}
       </h1>
-      <p className="mt-3 text-base leading-relaxed text-[#1a1a1a]">
+      <p className="mt-2.5 text-sm leading-relaxed text-[#526b66] md:text-base">
         {supportPage.description}
       </p>
     </div>

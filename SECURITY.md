@@ -18,9 +18,9 @@ Khách nhập đúng số điện thoại để nhận danh sách mã đơn trê
 
 ## Google Apps Script
 
-Bản 13 của SELEVEN_API có hàm doPost quản lý script lock, gọi SelevenPages.dispatch cho pagesAction, chuyển yêu cầu ghi đã kiểm tra qua handleShopRequest_ và đọc CSV qua catalogCsv_. Giữ nguyên ORDER_WEBHOOK_SECRET và SHOP_ADMIN_EMAIL trong Script Properties. Đừng thay toàn bộ dự án Google bằng một tệp helper trong scripts.
+Mã chạy trên Google gồm các hàm trong `scripts/google-sheets-order-receipt.gs`, `scripts/shop-webapp.gs` và khối JavaScript được tạo từ `scripts/pages/backend.js`. Đặt ID bảng tính trong biến môi trường `SELEVEN_SHEET_ID` hoặc tệp riêng `build/SpreadsheetId.txt`, rồi chạy `npm run check:security`. Dùng toàn bộ `build/SELEVENSHOP_API.txt` vừa tạo để cập nhật Mã.gs. Kiểm tra ID bảng tính trước khi lưu. Tệp WebApp.template.txt chỉ dùng kiểm thử.
 
-Khi sửa scripts/pages/backend.js, chạy npm run check:security. Kiểm tra phần build/SelevenPages.txt rồi thay khối var SelevenPages ở cuối Mã.gs bằng khối mới. Giữ nguyên các hàm trước khối này. Lưu và cập nhật phiên bản từ Manage deployments để giữ URL. Push GitHub chỉ cập nhật giao diện, không tự triển khai Apps Script.
+Giữ `ORDER_WEBHOOK_SECRET` và `SHOP_ADMIN_EMAIL` trong Script Properties. Cập nhật phiên bản qua Quản lý tùy chọn triển khai để giữ URL. GitHub Actions chỉ cập nhật giao diện. Nếu thay URL, đồng bộ biến Actions `PAGES_API` và `GOOGLE_SHEET_WEBHOOK_URL` trong .env.local, chạy lại workflow và kiểm tra trang công khai trước khi ngừng deployment cũ.
 
 ## Máy phát triển Next.js
 

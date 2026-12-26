@@ -42,18 +42,17 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 ## Nhận đơn hàng trong Google Sheets
 
 1. Dùng file Seleven gốc với quyền truy cập Hạn chế cho nhân viên xử lý đơn. Website đọc riêng tab Product từ doGet của cùng Apps Script, không đọc CSV trực tiếp của spreadsheet; Order không có endpoint đọc công khai.
-2. Trong Google Apps Script, thêm mã từ `scripts/google-sheets-orders.gs`. Nếu dự án đã có hàm `doPost`, tích hợp nhánh nhận đơn vào hàm đó để giữ các webhook hiện có.
-3. Trong Script Properties, đặt `ORDER_SPREADSHEET_ID` bằng ID spreadsheet nhận đơn và `ORDER_WEBHOOK_SECRET` bằng một secret riêng.
-4. Chạy `setupOrderSheet` để tạo tab Order. Script đặt Order ngay trước Product nếu hai tab cùng file.
-5. Triển khai phiên bản Web App chạy dưới tài khoản có quyền chỉnh spreadsheet và cho phép máy chủ checkout gọi endpoint. Điền URL triển khai vào `GOOGLE_SHEET_WEBHOOK_URL` và cùng secret vào `GOOGLE_SHEET_WEBHOOK_SECRET` ở môi trường máy chủ.
-6. Checkout chỉ báo thành công sau khi webhook xác nhận ghi dòng đơn hàng cùng ID.
+2. Nếu cần tạo tab Order lần đầu, dùng riêng `scripts/google-sheets-orders.gs` với Script Property `ORDER_SPREADSHEET_ID` rồi chạy `setupOrderSheet`. Bỏ qua khi đã có tab Order.
+3. Làm theo [hướng dẫn tạo mã Apps Script](SECURITY.md#google-apps-script). Dùng cùng giá trị cho `ORDER_WEBHOOK_SECRET` trong Script Properties và `GOOGLE_SHEET_WEBHOOK_SECRET` trên máy chủ.
+4. Triển khai phiên bản Web App chạy dưới tài khoản có quyền chỉnh spreadsheet và cho phép máy chủ checkout gọi endpoint. Điền URL triển khai vào `GOOGLE_SHEET_WEBHOOK_URL` và cùng secret vào `GOOGLE_SHEET_WEBHOOK_SECRET` ở môi trường máy chủ.
+5. Checkout chỉ báo thành công sau khi webhook xác nhận ghi dòng đơn hàng cùng ID.
 
 Mỗi đơn là một dòng. Phí ship và tổng thanh toán xuất hiện một lần sau danh sách sản phẩm. Thông tin khách hàng gồm tên, số điện thoại và địa chỉ ghép theo thứ tự địa chỉ, phường/xã, tỉnh/thành phố.
 
 ## Tra cứu đơn hàng
 
 - `/order` chuyển hướng tới `/search/order`. Tra cứu mã ở `/search/order=MÃ`, tra cứu số điện thoại tại `/search/phone=SĐT`. Danh sách SĐT chỉ trả về mã đơn, không yêu cầu OTP hoặc mã đã biết. Khi chưa có quyền truy cập từ checkout, tra cứu chi tiết ẩn dữ liệu cá nhân (tên, SĐT, email, địa chỉ, ghi chú) và không cấp token. Sau checkout, URL là `/checkout=MÃ`; giữ giao diện xác nhận. Đường dẫn cũ `/order/[orderId]` chuyển đến trang search mới. Nút copy chỉ sao chép mã đơn.
-- Apps Script SELEVEN_API phiên bản 11 lưu bản chụp đơn trong ghi chú của năm ô Order hiện có; không thêm cột và không mở quyền công khai. Các đơn cũ được đọc lại từ năm cột, ảnh lấy từ Product khi tìm thấy. Xem phần tích hợp trong `scripts/google-sheets-order-receipt.gs`.
+- Apps Script lưu bản chụp đơn trong ghi chú của năm ô Order hiện có; không thêm cột và không mở quyền công khai. Các đơn cũ được đọc lại từ năm cột, ảnh lấy từ Product khi tìm thấy. Xem phần tích hợp trong `scripts/google-sheets-order-receipt.gs`.
 - API tra cứu không công khai dữ liệu bằng mã đơn riêng lẻ, kiểm tra mã truy cập server hoặc SĐT; chỉ mã truy cập server cấp quyền xem thông tin cá nhân và không cache phản hồi riêng tư.
 
 ## Quản lý đơn hàng

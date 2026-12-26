@@ -1,9 +1,11 @@
+import "./build-images.mjs";
 import { build } from "esbuild";
 import {
   readFileSync,
   writeFileSync,
   mkdirSync,
   cpSync,
+  rmSync,
   existsSync,
 } from "node:fs";
 import postcss from "postcss";
@@ -15,11 +17,19 @@ if (!/^(\/[\w.-]+)?$/.test(base)) throw Error("Invalid Pages base path");
 const api = process.env.PAGES_API || process.env.GOOGLE_SHEET_WEBHOOK_URL;
 if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(api || ""))
   throw Error("Set PAGES_API to the public Google Apps Script /exec URL");
+// Prevent stale chunks and original PNGs from being uploaded on repeated builds.
+for (const folder of ["chunks", "images/products", "catalog"]) {
+  rmSync(resolve("out", folder), {recursive: true, force: true});
+}
 mkdirSync("out", { recursive: true });
 const nav = resolve("scripts/pages/navigation.jsx");
 await build({
   entryPoints: ["scripts/pages/main.jsx"],
-  outfile: "out/store.js",
+  outdir: "out",
+  entryNames: "store",
+  chunkNames: "chunks/[name]-[hash]",
+  format: "esm",
+  splitting: true,
   bundle: true,
   jsx: "automatic",
   target: "es2020",
@@ -99,15 +109,15 @@ writeFileSync(
     css.css +
     "\n:root{--font-notie:Notie;--font-instrument-sans:InstrumentSans}",
 );
-for (const name of ["images", "fonts"])
+for (const name of ["images", "fonts", "catalog"])
   cpSync("public/" + name, "out/" + name, {
     recursive: true,
-    filter: (f) => !f.includes(".DS_Store"),
+    filter: (f) => !f.includes(".DS_Store") && !f.startsWith("public/images/products"),
   });
 const html =
-  '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https:; connect-src https://script.google.com https://script.googleusercontent.com https://diachiviet.com; object-src \'none\'; base-uri \'none\'"><title>Seleven</title><link rel="stylesheet" href="' +
+  '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https:; form-action \'self\'; frame-src \'none\'; connect-src https://script.google.com https://script.googleusercontent.com https://diachiviet.com; object-src \'none\'; base-uri \'none\'"><title>Seleven</title><link rel="stylesheet" href="' +
   base +
-  '/store.css"></head><body><div id="root"></div><script src="' +
+  '/store.css"></head><body><div id="root"></div><script type="module" src="' +
   base +
   '/store.js" defer></script></body></html>';
 for (const page of [
