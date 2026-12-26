@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -163,10 +163,13 @@ export default function ShopLayout({
   const router = useRouter();
   const pathname = usePathname();
   const [authorized, setAuthorized] = useState(false);
-  const [openPath, setOpenPath] = useState<string | null>(null);
-  const mobileNavOpen = openPath === pathname;
-  const setMobileNavOpen = (open: boolean) =>
-    setOpenPath(open ? pathname : null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    const close = () => setMobileNavOpen(false);
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -185,8 +188,8 @@ export default function ShopLayout({
     };
   }, [router]);
 
-  const handleLogout = async (all = false) => {
-    const result = await fetch("/api/shop/session" + (all ? "?all=1" : ""), {
+  const handleLogout = async () => {
+    const result = await fetch("/api/shop/session", {
       method: "DELETE",
     }).catch(() => null);
     if (!result?.ok) {
@@ -201,7 +204,11 @@ export default function ShopLayout({
   };
 
   if (!authorized) {
-    return null;
+    return (
+      <div role="status" className="grid min-h-dvh place-items-center bg-[#fdf7ee] text-sm text-[#163832]">
+        Đang kiểm tra phiên đăng nhập…
+      </div>
+    );
   }
 
   const activeIndex = Math.max(
@@ -225,14 +232,14 @@ export default function ShopLayout({
 
       {/* Left Nav (250px fixed on desktop, slide-in drawer on mobile/iPad) */}
       <aside
-        className={`fixed left-0 top-0 z-30 flex h-dvh w-[250px] flex-shrink-0 flex-col justify-between bg-white p-5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:translate-x-0 ${
+        className={`fixed left-0 top-0 z-30 flex h-dvh w-[250px] flex-shrink-0 flex-col gap-5 bg-white p-5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:translate-x-0 ${
           mobileNavOpen ? "translate-x-0 shadow-xl" : "-translate-x-full"
         }`}
       >
-        <div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {/* Top row: Logo + Store button */}
           <div className="flex items-center justify-between gap-3 pb-6 border-b border-[#e6e1d8]">
-            <Link href="/shop/don-hang" className="inline-flex">
+            <Link onClick={() => setMobileNavOpen(false)} href="/shop/don-hang" className="inline-flex">
               <SelevenLogo />
             </Link>
             <Link
@@ -259,6 +266,7 @@ export default function ShopLayout({
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => setMobileNavOpen(false)}
                   className={`relative z-10 flex h-[44px] items-center gap-3 rounded-2xl px-4 text-sm font-semibold transition-colors duration-300 ease-out ${
                     isActive
                       ? "text-[#163832]"
@@ -284,15 +292,6 @@ export default function ShopLayout({
           className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#f0efec] text-[#163832] transition-colors hover:bg-[#e5e3de] cursor-pointer"
         >
           <LogoutIcon className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          className="text-xs text-[#163832]"
-          onClick={() => {
-            if (confirm("Đăng xuất tất cả thiết bị?")) void handleLogout(true);
-          }}
-        >
-          Thoát tất cả
         </button>
       </aside>
 
@@ -339,7 +338,9 @@ export default function ShopLayout({
         </header>
 
         <div className="min-h-0 flex-1 overflow-hidden px-4 pt-2 pb-6 md:px-6 lg:px-8 lg:pb-8">
-          {children}
+          <Suspense fallback={<p role="status" className="p-6 text-sm text-[#526b66]">Đang tải…</p>}>
+            {children}
+          </Suspense>
         </div>
       </div>
     </div>

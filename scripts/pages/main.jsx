@@ -122,7 +122,7 @@ function Root() {
     <CartProvider>
       <LayoutShell>
         <React.Suspense
-          key={path}
+          key={path === "/shop" || path.startsWith("/shop/") ? "/shop" : path}
           fallback={
             <p role="status" className="p-8">
               Đang tải…
