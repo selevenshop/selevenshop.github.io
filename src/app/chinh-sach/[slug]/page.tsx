@@ -30,16 +30,18 @@ interface PolicySection {
 
 const WARRANTY_SECTIONS: PolicySection[] = [
   {
-    title: "Thời hạn bảo hành",
+    title: "Thời Hạn Bảo Hành",
     items: [
-      "Chuột: 3 tháng bảo hành tại shop.",
-      "Phím, tai nghe và phụ kiện khác: 1 tháng bảo hành tại shop.",
-      "Một số phụ kiện đặc biệt sẽ không có bảo hành (pad chuột, feet chuột, ...).",
-      "Sản phẩm có bảo hành hãng sẽ ghi tháng/năm bảo hành từ hãng. Khách mua có thể tự xử lí với hãng sau khi mua sản phẩm có bảo hành hãng.",
+      "Chuột : Bảo hành 3 tháng tại shop hoặc bảo hành tại hãng nếu có",
+      "Bàn phím, tai nghe, các sản phẩm khác : Bảo hành 1 tháng tại shop hoặc bảo hành tại hãng nếu có",
+      "Phụ kiện : Bảo hành 1 tháng tại shop hoặc không bảo hành (tuỳ theo loại phụ kiện)",
+    ],
+    paragraphs: [
+      "*Sản phẩm có bảo hành hãng sẽ ghi tháng/năm còn bảo hành khi chọn mua sản phẩm.",
     ],
   },
   {
-    title: "Điều kiện bảo hành",
+    title: "Điều Kiện Bảo Hành",
     items: [
       "Tem bảo hành còn nguyên vẹn.",
       "Ốc vít của sản phẩm không có dấu hiệu bị cạy mở.",
@@ -51,11 +53,11 @@ const WARRANTY_SECTIONS: PolicySection[] = [
     ],
   },
   {
-    title: "Chi Phí Vận chuyển",
+    title: "Chi Phí Vận Chuyển",
     items: [
-      "Trong vòng 3 ngày (từ ngày nhận hàng): shop chịu phí ship 2 chiều.",
-      "Từ ngày thứ 4 đến ngày thứ 30 (tròn 1 tháng từ ngày nhận hàng): khách chịu phí ship gửi về, shop chịu phí ship gửi lại.",
-      "Sau 1 tháng: khách chịu 2 đầu phí ship gửi về và chiều shop gửi lại.",
+      "Trong vòng 3 ngày (từ ngày nhận hàng) : shop chịu phí ship 2 chiều.",
+      "Từ ngày thứ 4 đến ngày thứ 30 (tròn 1 tháng từ ngày nhận hàng) : khách chịu phí ship gửi về, shop chịu phí ship gửi lại.",
+      "Sau 1 tháng : khách chịu 2 đầu phí ship gửi về và chiều shop gửi lại.",
     ],
   },
   {
@@ -95,7 +97,7 @@ const RETURN_SECTIONS: PolicySection[] = [
       "Khách hàng vui lòng liên hệ shop khi gặp các trường hợp trên để trao đổi về trách nhiệm và giải quyết các vấn đề liên quan đến vận chuyển và sử dụng sản phẩm.",
   },
   {
-    title: "Chi Phí Vận chuyển",
+    title: "Chi Phí Vận Chuyển",
     items: [
       "Shop chịu 2 đầu phí ship nếu đạt thỏa thuận đổi sản phẩm khác do sản phẩm hư hỏng.",
       "Shop chịu 1 đầu phí ship gửi lại nếu đạt thỏa thuận hoàn trả sản phẩm và nhận lại 100% tiền.",
