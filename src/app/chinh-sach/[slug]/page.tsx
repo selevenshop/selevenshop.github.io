@@ -31,12 +31,10 @@ interface PolicySection {
 const WARRANTY_SECTIONS: PolicySection[] = [
   {
     title: "Thời Hạn Bảo Hành",
-    items: [
+    paragraphs: [
       "Chuột : Bảo hành 3 tháng tại shop hoặc bảo hành tại hãng nếu có",
       "Bàn phím, tai nghe, các sản phẩm khác : Bảo hành 1 tháng tại shop hoặc bảo hành tại hãng nếu có",
       "Phụ kiện : Bảo hành 1 tháng tại shop hoặc không bảo hành (tuỳ theo loại phụ kiện)",
-    ],
-    paragraphs: [
       "*Sản phẩm có bảo hành hãng sẽ ghi tháng/năm còn bảo hành khi chọn mua sản phẩm.",
     ],
   },
