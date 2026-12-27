@@ -1,9 +1,8 @@
 import { notFound } from "next/navigation";
 
-const POLICY_PAGES: Record<string, { title: string; description: string }> = {
+const POLICY_PAGES: Record<string, { title: string; description?: string }> = {
   "bao-hanh": {
     title: "Chính Sách Bảo Hành",
-    description: "Chỉnh sửa và áp dụng lần cuối từ 1/12/2026.",
   },
   "doi-tra": {
     title: "Chính Sách Đổi Trả",
@@ -120,9 +119,11 @@ export default async function PolicyPage({
       >
         {policy.title}
       </h1>
-      <p className="mt-2.5 text-sm leading-relaxed text-[#526b66] md:text-base">
-        {policy.description}
-      </p>
+      {policy.description && (
+        <p className="mt-2.5 text-sm leading-relaxed text-[#526b66] md:text-base">
+          {policy.description}
+        </p>
+      )}
       {slug === "bao-hanh" && (
         <div className="mt-8 space-y-7">
           {WARRANTY_SECTIONS.map((section) => (
