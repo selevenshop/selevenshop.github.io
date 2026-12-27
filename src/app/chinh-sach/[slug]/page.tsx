@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 
 const POLICY_PAGES: Record<string, { title: string; description: string }> = {
   "bao-hanh": {
@@ -116,18 +115,11 @@ export default async function PolicyPage({
 
   return (
     <div className="mx-auto max-w-2xl scroll-mt-24 px-4 pt-10 pb-16 md:px-8 md:pt-14 md:pb-20">
-      <div className="flex items-center gap-2.5">
-        {slug === "bao-hanh" && (
-          <ShieldCheck
-            className="h-6 w-6 flex-shrink-0 text-[#163832]"
-            strokeWidth={1.8}
-            aria-hidden="true"
-          />
-        )}
-        <h1 className="text-2xl font-bold tracking-tight text-[#163832] md:text-3xl">
-          {policy.title}
-        </h1>
-      </div>
+      <h1
+        className={`text-2xl font-bold tracking-tight text-[#163832] ${slug === "bao-hanh" ? "" : "md:text-3xl"}`}
+      >
+        {policy.title}
+      </h1>
       <p className="mt-2.5 text-sm leading-relaxed text-[#526b66] md:text-base">
         {policy.description}
       </p>
