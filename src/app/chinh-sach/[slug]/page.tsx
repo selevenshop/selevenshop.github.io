@@ -128,7 +128,7 @@ export default async function PolicyPage({
         <div className="mt-8 space-y-7">
           {WARRANTY_SECTIONS.map((section) => (
             <section key={section.title}>
-              <h2 className="text-lg font-bold tracking-tight text-[#163832] md:text-xl">
+              <h2 className="text-base font-bold tracking-tight text-[#163832] md:text-lg">
                 {section.title}
               </h2>
               {section.items && (
