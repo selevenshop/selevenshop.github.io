@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
@@ -10,23 +11,24 @@ import {
   Package,
   PackageCheck,
   Wallet,
-  RefreshCw,
+
   Search,
   X,
 } from "lucide-react";
 import { formatPrice as money } from "@/data/products";
 import { getReceiptAmounts } from "@/lib/order-receipt";
-import { stages, validBill, type Stage } from "@/lib/shop-orders";
+import { stages, stageSlugs, validBill, type Stage } from "@/lib/shop-orders";
 import {
   clearShopOrderCache,
-  isFreshShopOrderPage,
+
   readCachedShopOrders,
-  rememberCachedShopOrders,
+  loadOrderPage,
   shopOrdersCacheKey,
-  SHOP_ORDERS_REFRESH_MS,
+
   type ShopOrderPage,
   type ShopOrder,
 } from "@/lib/shop-orders-cache";
+import { ShopSync } from "./ShopSync";
 import { OrderEditor, orderTime } from "./OrderEditor";
 
 import { ListSkeleton, orderGrid as grid } from "./ShopSkeleton";
@@ -157,18 +159,24 @@ function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
   );
 }
 
-export function DonHangView() {
+export function DonHangView({ stage = stages[0] }: { stage?: Stage }) {
+  const activeLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    activeLink.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [stage]);
   const router = useRouter();
-  const [stage, setStage] = useState<Stage>(stages[0]);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<{ key: string; data: ShopOrderPage }>();
+  const key = shopOrdersCacheKey(page, query, stage);
+  const [result, setResult] = useState<{ key: string; data: ShopOrderPage } | undefined>(() => {
+    const cached = readCachedShopOrders(key);
+    return cached ? { key, data: cached } : undefined;
+  });
   const [error, setError] = useState("");
   const [revision, refresh] = useState(0);
   const [editor, setEditor] = useState<ShopOrder | null | undefined>();
-  const [loading, setLoading] = useState(true);
-  const key = shopOrdersCacheKey(page, query, stage);
+  const [loading, setLoading] = useState(!result);
   const data = result?.key === key ? result.data : undefined;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   useEffect(() => {
@@ -186,56 +194,39 @@ export function DonHangView() {
   }, [input, query]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer: ReturnType<typeof setTimeout>;
+    let active = true;
     async function load() {
-      if (signal.aborted) return;
-      setLoading(true);
+      if (!active) return;
       setError("");
+      const cached = readCachedShopOrders(key);
+      setLoading(!cached);
       try {
-        let value = readCachedShopOrders(key);
-        if (!isFreshShopOrderPage(value)) {
-          const res = await fetch("/api/shop/orders", {
-            method: "POST",
-            body: JSON.stringify({ page, query, stage }),
-            headers: { "Content-Type": "application/json" },
-            cache: "no-store",
-            signal,
-          });
-          const json = await res.json();
-          if (signal.aborted) return;
-          if (res.status === 401) {
-            clearShopOrderCache();
-            router.replace("/auth");
-            return;
-          }
-          if (!res.ok || !Array.isArray(json.orders))
-            throw Error(json.message || "Không thể tải đơn hàng.");
-          value = { ...json, loadedAt: Date.now() } as ShopOrderPage;
-          rememberCachedShopOrders(key, value);
-        }
+        const value = cached ?? await loadOrderPage(page, query, stage);
+        if (!active) return;
         if (page > 1 && !value.orders.length) {
           setPage(Math.max(1, Math.ceil(value.total / value.pageSize)));
           return;
         }
         setResult({ key, data: value });
-        timer = setTimeout(
-          () => refresh((v) => v + 1),
-          Math.max(100, value.loadedAt + SHOP_ORDERS_REFRESH_MS - Date.now()),
-        );
+        if (!cached) {
+          for (const other of stages) {
+            if (other !== stage || page !== 1 || query)
+              void loadOrderPage(1, "", other).catch(() => {});
+          }
+        }
       } catch (e) {
-        if (!signal.aborted)
-          setError(e instanceof Error ? e.message : "Không thể kết nối.");
+        if (!active) return;
+        if (e instanceof Error && e.message === "Vui lòng đăng nhập lại.") {
+          router.replace("/auth");
+          return;
+        }
+        setError(e instanceof Error ? e.message : "Không thể kết nối.");
       } finally {
-        if (!signal.aborted) setLoading(false);
+        if (active) setLoading(false);
       }
     }
     queueMicrotask(load);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
+    return () => { active = false; };
   }, [key, page, stage, query, revision, router]);
 
   function reload() {
@@ -244,7 +235,11 @@ export function DonHangView() {
   }
   function saved(next: Stage) {
     setEditor(undefined);
-    setStage(next);
+    if (next !== stage) {
+      clearShopOrderCache();
+      router.push("/shop/don-hang/" + stageSlugs[next]);
+      return;
+    }
     setPage(1);
     setInput("");
     setQuery("");
@@ -261,18 +256,11 @@ export function DonHangView() {
           {stages.map((label, i) => {
             const Icon = icons[i];
             return (
-              <button
+              <Link
                 key={label}
-                type="button"
-                aria-pressed={stage === label}
-                onClick={(e) => {
-                  setStage(label);
-                  setPage(1);
-                  e.currentTarget.scrollIntoView({
-                    block: "nearest",
-                    inline: "nearest",
-                  });
-                }}
+                href={"/shop/don-hang/" + stageSlugs[label]}
+                aria-current={stage === label ? "page" : undefined}
+                ref={stage === label ? activeLink : undefined}
                 className={
                   "flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-xs font-semibold transition-colors sm:h-10 sm:text-sm xl:px-4 " +
                   (stage === label
@@ -282,7 +270,7 @@ export function DonHangView() {
               >
                 <Icon size={17} />
                 {label}
-              </button>
+              </Link>
             );
           })}
         </nav>
@@ -307,14 +295,7 @@ export function DonHangView() {
               </button>
             )}
           </label>
-          <button
-            type="button"
-            onClick={reload}
-            className="grid size-9 cursor-pointer place-items-center rounded-full hover:bg-[#f0efec]"
-            aria-label="Làm mới đơn hàng"
-          >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          </button>
+          <ShopSync busy={loading} sync={reload} />
         </div>
       </div>
       <div key={key} className="min-h-0 flex-1 overflow-auto">

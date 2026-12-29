@@ -10,7 +10,8 @@ async function orders(request: NextRequest) {
   const token = request.cookies.get(SHOP_ORDER_COOKIE)?.value;
   if (!token || !validShopSession(token))
     return fail("Vui lòng đăng nhập.", 401);
-  const saving = request.method === "PATCH";
+  const deleting = request.method === "DELETE";
+  const saving = deleting || request.method === "PATCH";
   if (saving) {
     const blocked = guard(request, "shop/order-save", 60);
     if (blocked) return blocked;
@@ -29,7 +30,7 @@ async function orders(request: NextRequest) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...fields,
-        pagesAction: saving ? "saveOrder" : "orders",
+        pagesAction: deleting ? "deleteOrder" : saving ? "saveOrder" : "orders",
         sessionId: token.split(".")[0],
       }),
     });
@@ -44,4 +45,4 @@ async function orders(request: NextRequest) {
     return fail("Không thể kết nối Google Sheets.", 502);
   }
 }
-export { orders as POST, orders as PATCH };
+export { orders as POST, orders as PATCH, orders as DELETE };

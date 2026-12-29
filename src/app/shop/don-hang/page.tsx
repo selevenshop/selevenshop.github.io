@@ -1,5 +1,5 @@
-import { DonHangView } from "@/components/shop/DonHangView";
+import { redirect } from "next/navigation";
 
 export default function DonHangPage() {
-  return <DonHangView />;
+  redirect("/shop/don-hang/dang-xu-li");
 }

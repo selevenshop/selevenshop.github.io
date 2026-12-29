@@ -32,7 +32,7 @@ function doPost(e) {
     if(length>1360000)return jsonOutput({ok:false,message:"Ảnh bill quá lớn."});
     const request = JSON.parse(e.postData.contents || "{}");
     const bill=request.pagesAction==="order"?request.order?.bill:request.bill;
-    if (request.pagesAction && length>160000 && (!["order","saveOrder"].includes(request.pagesAction) || typeof bill!=="string" || length-bill.length>160000))return jsonOutput({ok:false});
+    if (request.pagesAction && !["createFeedback","editFeedback"].includes(request.pagesAction) && length>160000 && (!["order","saveOrder"].includes(request.pagesAction) || typeof bill!=="string" || length-bill.length>160000))return jsonOutput({ok:false});
     const postSecret = PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
     if (!postSecret || (!request.pagesAction && request.secret !== postSecret)) return jsonOutput({ok:false});
     // Public catalog reads never mutate orders, sessions or rate counters.
@@ -220,12 +220,44 @@ function saveOrderBill_(orderId, encoded) {
   if(typeof encoded!=="string" || encoded.length>1200000 || !encoded.startsWith("/9j/"))throw Error("Invalid bill");
   const bytes=Utilities.base64Decode(encoded);
   if(bytes.length<100 || (bytes[bytes.length-2]&255)!==255 || (bytes[bytes.length-1]&255)!==217)throw Error("Invalid JPEG");
-  const props=PropertiesService.getScriptProperties();
-  let folder=props.getProperty("SELEVEN_BILL_FOLDER");
-  if(!folder){
-    folder=Drive.Files.create({name:"Seleven • Bill đơn hàng",mimeType:"application/vnd.google-apps.folder"},null,{fields:"id"}).id;
-    props.setProperty("SELEVEN_BILL_FOLDER",folder);
-  }
+  const folder=shopFolders_().bill;
   const name=orderId+"-"+Date.now()+".jpg";
   return Drive.Files.create({name,parents:[folder]},Utilities.newBlob(bytes,"image/jpeg",name),{fields:"id"});
+}
+
+// Run once from the editor, or let the first upload initialize both folders.
+function setupShopFolders() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try { shopFolders_(); } finally { lock.releaseLock(); }
+}
+
+function shopFolders_() {
+  const props = PropertiesService.getScriptProperties();
+  function folder(key, name, parent) {
+    const existing = props.getProperty(key);
+    if (existing) return existing;
+    const meta = {name, mimeType:"application/vnd.google-apps.folder"};
+    if (parent) meta.parents = [parent];
+    const id = Drive.Files.create(meta,null,{fields:"id"}).id;
+    props.setProperty(key,id);
+    return id;
+  }
+  const root = folder("SELEVEN_SHOP_FOLDER","Seleven Shop");
+  const legacy = props.getProperty("SELEVEN_BILL_FOLDER");
+  if (legacy && !props.getProperty("SELEVEN_NESTED_BILL")) {
+    const info = Drive.Files.get(legacy,{fields:"name,parents,trashed,mimeType"});
+    if (info.trashed || info.mimeType !== "application/vnd.google-apps.folder" ||
+        !["Seleven • Bill đơn hàng","Bill"].includes(info.name)) throw Error("Check bill folder");
+    const options = {fields:"id"};
+    if (!info.parents?.includes(root)) {
+      options.addParents = root;
+      if (info.parents?.length) options.removeParents = info.parents.join(",");
+    }
+    Drive.Files.update({name:"Bill"},legacy,null,options);
+  }
+  const bill = folder("SELEVEN_BILL_FOLDER","Bill",root);
+  props.setProperty("SELEVEN_NESTED_BILL","1");
+  const feedback = folder("SELEVEN_FEEDBACK_FOLDER","Feedback",root);
+  return {bill,feedback};
 }

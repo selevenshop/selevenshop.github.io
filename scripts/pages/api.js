@@ -78,7 +78,22 @@ export async function apiFetch(url, init = {}) {
         sessionStorage.removeItem(pending);
       }
     }
-  } else if (url === "/api/shop/orders")
+  } else if (url === "/api/feedback")
+    result = await perform(
+      method === "POST"
+        ? "createFeedback"
+        : method === "PATCH"
+          ? "editFeedback"
+          : method === "DELETE"
+            ? "deleteFeedback"
+            : body.id
+              ? "getFeedback"
+              : "listFeedback",
+      { ...body, sessionId },
+    );
+  else if (url === "/api/shop/orders" && method === "DELETE")
+    result = await perform("deleteOrder", { ...body, sessionId });
+  else if (url === "/api/shop/orders")
     result =
       method === "PATCH"
         ? await perform("saveOrder", {

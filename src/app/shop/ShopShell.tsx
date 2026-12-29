@@ -1,5 +1,6 @@
 "use client";
 
+import { feedbackPages, SyncTarget } from "@/components/shop/ShopSync";
 import { ShopContentSkeleton, ShopSkeleton } from "@/components/shop/ShopSkeleton";
 
 import { Suspense, useEffect, useState } from "react";
@@ -8,6 +9,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { SelevenLogo } from "@/components/ui/SelevenLogo";
 import { clearShopOrderCache } from "@/lib/shop-orders-cache";
+import { retainShopInventory } from "@/hooks/useProducts";
 
 function LogoutIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -151,10 +153,36 @@ function RevenueIcon({ active }: { active: boolean }) {
   );
 }
 
+function FeedbackIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5 flex-shrink-0"
+    >
+      <path
+        d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H9l-5 3v-3.5a2.5 2.5 0 0 1-1-2v-8A2.5 2.5 0 0 1 5.5 4Z"
+        className="transition-all duration-300 ease-out"
+        fill={active ? "currentColor" : "none"}
+      />
+      <path
+        d="M7.5 9h9M7.5 12.5H13"
+        className="transition-all duration-300 ease-out"
+        stroke={active ? "#f0efec" : "currentColor"}
+      />
+    </svg>
+  );
+}
+
 const MENU_ITEMS = [
   { label: "Đơn Hàng", href: "/shop/don-hang", icon: OrdersIcon },
   { label: "Sản Phẩm", href: "/shop/san-pham", icon: ProductsIcon },
   { label: "Doanh Thu", href: "/shop/doanh-thu", icon: RevenueIcon },
+  { label: "Góp Ý", href: "/shop/gop-y", icon: FeedbackIcon },
 ];
 
 export default function ShopLayout({
@@ -164,7 +192,17 @@ export default function ShopLayout({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const [syncTarget, setSyncTarget] = useState<HTMLDivElement | null>(null);
   const [authorized, setAuthorized] = useState(false);
+  useEffect(() => {
+    if (!authorized) return;
+    const release = retainShopInventory();
+    return () => {
+      release();
+      feedbackPages.clear();
+      clearShopOrderCache();
+    };
+  }, [authorized]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
@@ -263,7 +301,7 @@ export default function ShopLayout({
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  href={item.href === "/shop/don-hang" ? "/shop/don-hang/dang-xu-li" : item.href}
                   onClick={() => setMobileNavOpen(false)}
                   className={`relative z-10 flex h-[44px] items-center gap-3 rounded-2xl px-4 text-sm font-semibold transition-colors duration-300 ease-out ${
                     isActive
@@ -296,11 +334,12 @@ export default function ShopLayout({
       {/* Right Content */}
       <div className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden lg:ml-[250px]">
         <header className="sticky top-0 z-10 flex h-16 flex-shrink-0 items-center justify-between bg-[#fdf7ee]/90 px-4 backdrop-blur-md md:px-6 lg:px-8">
-          <h1 className="text-xl font-bold text-[#163832]">
-            {currentItem.label}
-          </h1>
           <div className="flex items-center gap-2">
-            {activeIndex !== 2 && (
+            <h1 className="text-xl font-bold text-[#163832]">{currentItem.label}</h1>
+            <div ref={setSyncTarget} />
+          </div>
+          <div className="flex items-center gap-2">
+            {activeIndex < 2 && (
               <button
                 type="button"
                 onClick={() =>
@@ -337,7 +376,7 @@ export default function ShopLayout({
 
         <div className="min-h-0 flex-1 overflow-hidden px-4 pt-2 pb-6 md:px-6 lg:px-8 lg:pb-8">
           <Suspense fallback={<ShopContentSkeleton path={pathname} />}>
-            {children}
+            <SyncTarget.Provider value={syncTarget}>{children}</SyncTarget.Provider>
           </Suspense>
         </div>
       </div>

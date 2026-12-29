@@ -29,7 +29,8 @@ const action =
   "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#163832] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#27554d] disabled:opacity-50";
 const circle =
   "grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-[#f3f4f6] hover:bg-[#e9edeb]";
-const scrollBody = "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-y-contain";
+const scrollBody =
+  "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-y-contain";
 const row = "flex items-center justify-between gap-3";
 const tabs = ["Thông Tin", "Sản Phẩm", "Thanh Toán"];
 const methods: Payment[] = ["Chuyển Khoản", "COD", "Thanh Toán Một Phần"];
@@ -80,11 +81,13 @@ function Dialog({
   children,
   close,
   save,
+  remove,
   busy = false,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
+  remove?: () => void;
   save?: () => void;
   busy?: boolean;
 }) {
@@ -108,15 +111,28 @@ function Dialog({
       className="fixed inset-0 m-auto max-h-[92dvh] flex-col text-sm open:flex w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-3xl bg-white p-0 text-[#163832] shadow-xl backdrop:bg-black/35"
     >
       <header className={row + " shrink-0 border-b border-[#f0efec] p-4"}>
-        <button
-          type="button"
-          disabled={busy}
-          className={circle}
-          aria-label="Đóng"
-          onClick={close}
-        >
-          <X size={18} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={busy}
+            className={circle}
+            aria-label="Đóng"
+            onClick={close}
+          >
+            <X size={18} />
+          </button>
+          {remove && (
+            <button
+              type="button"
+              disabled={busy}
+              className={circle + " text-red-600"}
+              aria-label="Xóa đơn hàng"
+              onClick={remove}
+            >
+              <Trash2 size={18} />
+            </button>
+          )}
+        </div>
         <h2 className="truncate text-base font-bold">{title}</h2>
         {save ? (
           <button
@@ -499,6 +515,40 @@ export function OrderEditor({
   }
   return (
     <Dialog
+      remove={
+        item
+          ? async () => {
+              if (
+                busy ||
+                !window.confirm(
+                  "Xóa đơn hàng " + item.orderId + "? Không thể hoàn tác.",
+                )
+              )
+                return;
+              setBusy(true);
+              setError("");
+              try {
+                const res = await fetch("/api/shop/orders", {
+                  method: "DELETE",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    originalId: item.orderId,
+                    version: item.version || "",
+                  }),
+                });
+                const result = await res.json();
+                if (!res.ok || !result.ok || result.orderId !== item.orderId)
+                  throw Error(result.message || "Không thể xóa đơn hàng.");
+                onSaved(initialDraft(item).stage);
+              } catch (e) {
+                setError(
+                  e instanceof Error ? e.message : "Không thể xóa đơn hàng.",
+                );
+                setBusy(false);
+              }
+            }
+          : undefined
+      }
       title={item ? "Sửa Đơn Hàng" : "Thêm Đơn Hàng"}
       close={onClose}
       save={save}
@@ -522,7 +572,10 @@ export function OrderEditor({
       </nav>
       {/* Keep scrolling on a normal flex item, outside the native fieldset. */}
       <div key={tab} className={scrollBody}>
-        <fieldset disabled={busy} className="min-w-0 space-y-4 p-5 font-semibold sm:p-6">
+        <fieldset
+          disabled={busy}
+          className="min-w-0 space-y-4 p-5 font-semibold sm:p-6"
+        >
           {tab === 0 ? (
             <>
               <div className="grid grid-cols-2 gap-3">
@@ -623,7 +676,10 @@ export function OrderEditor({
                 </p>
               )}
               {draft.items.map((line, i) => (
-                <div key={i} className={row + " border-b border-[#f0efec] pb-4"}>
+                <div
+                  key={i}
+                  className={row + " border-b border-[#f0efec] pb-4"}
+                >
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
@@ -657,7 +713,9 @@ export function OrderEditor({
                     className={circle + " text-red-600"}
                     aria-label={"Xóa " + line.title}
                     onClick={() =>
-                      update({ items: draft.items.filter((_, idx) => idx !== i) })
+                      update({
+                        items: draft.items.filter((_, idx) => idx !== i),
+                      })
                     }
                   >
                     <Trash2 size={16} />

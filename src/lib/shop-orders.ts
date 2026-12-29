@@ -8,6 +8,15 @@ export const stages = [
   "Đã Tất Toán",
 ] as const;
 export type Stage = (typeof stages)[number];
+export const stageSlugs: Record<Stage, string> = {
+  "Đang Xử Lí": "dang-xu-li",
+  "Đang Vận Chuyển": "dang-van-chuyen",
+  "Đã Giao": "da-giao",
+  "Đã Tất Toán": "da-tat-toan",
+};
+export function stageFromSlug(slug: string) {
+  return stages.find(stage => stageSlugs[stage] === slug);
+}
 export type Payment = NonNullable<OrderPayload["paymentMethod"]>;
 export type OrderDraft = Pick<
   OrderPayload,

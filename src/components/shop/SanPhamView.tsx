@@ -4,7 +4,8 @@ import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GEAR_CATE } from "@/data/collections";
 import { GearGlyph } from "@/components/ui/GearGlyph";
-import { useProducts } from "@/hooks/useProducts";
+import { ShopSync } from "./ShopSync";
+import { syncInventory, useProducts } from "@/hooks/useProducts";
 import { formatPrice, type Product } from "@/data/products";
 import { EditProductModal } from "@/components/shop/EditProductModal";
 import { BRAND_OPTIONS } from "@/data/brands";
@@ -82,6 +83,22 @@ export function SanPhamView({
   const { products: rawProducts, isFetching } = useProducts({
     includeHidden: true,
   });
+
+  const [syncing, setSyncing] = useState(false);
+  async function sync() {
+    setSyncing(true);
+    try {
+      if (!await syncInventory()) {
+        alert("Chưa thể đồng bộ sản phẩm. Vui lòng thử lại.");
+        return;
+      }
+      setAddedProducts([]);
+      setProductOverrides({});
+      setHiddenMap({});
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   const products = useMemo(
     () => [
@@ -588,6 +605,7 @@ export function SanPhamView({
         </div>
       </div>
 
+      <ShopSync busy={syncing || isFetching} sync={sync} />
       {/* Edit / Add Product Modal */}
       {editingProduct && (
         <EditProductModal
@@ -610,7 +628,7 @@ export function SanPhamView({
               [updated.id]: updated,
             }));
             try {
-              await fetch("/api/products", {
+              const response = await fetch("/api/products", {
                 method: isNew ? "POST" : "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -619,8 +637,9 @@ export function SanPhamView({
                   product: updated,
                 }),
               });
+              if (response.ok) await sync();
             } catch {
-              // ignore network error
+              alert("Không thể kết nối Google Sheets.");
             }
           }}
         />

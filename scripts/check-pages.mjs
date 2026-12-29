@@ -470,11 +470,11 @@ const billDraft = { orderId: "X4Y3X2Z1", billUrl: "" };
 assert.equal(submit(billDraft, { bill: "bad" }).status, 422);
 assert.equal(files.length, 0);
 assert.equal(submit(billDraft, { bill }).ok, true);
-assert.equal(files.length, 2);
-assert.equal(files[1].meta.parents[0], "fake-file-1");
+assert.equal(files.length, 4);
+assert.equal(files[3].meta.parents[0], "fake-file-2");
 assert.equal(
   list("Đang Xử Lí").orders[0].billUrl,
-  "https://drive.google.com/file/d/fake-file-2/view",
+  "https://drive.google.com/file/d/fake-file-4/view",
 );
 assert.equal(
   JSON.stringify(
@@ -487,10 +487,10 @@ productData[1] = ["1", "demo", "Test", "150", "", '[{"name":"Blue"}]'];
 cache.clear();
 const newOrder = post({ pagesAction: "order", order: { ...order, bill } });
 assert.equal(newOrder.ok, true);
-assert.equal(files.length, 3);
+assert.equal(files.length, 5);
 assert.equal(
   rows.at(-1).receipt.admin.billUrl,
-  "https://drive.google.com/file/d/fake-file-3/view",
+  "https://drive.google.com/file/d/fake-file-5/view",
 );
 assert.equal(
   JSON.stringify(

@@ -307,6 +307,13 @@ export function dispatch(ss, body, secret, write, csv) {
         .map((orderId) => ({ orderId })),
     };
   }
+  if (action === "createFeedback") {
+    const cache = CacheService.getScriptCache();
+    const count = Number(cache.get("feedback-minute") || 0);
+    if (count >= 12) return fail("Vui lòng thử lại sau.", 429);
+    cache.put("feedback-minute", String(count + 1), 60);
+    return feedback(ss, action, body);
+  }
   if (action === "order") {
     const limiter = CacheService.getScriptCache();
     const count = Number(limiter.get("pages-orders-minute") || 0);
@@ -347,6 +354,44 @@ export function dispatch(ss, body, secret, write, csv) {
       ).ok,
     };
   if (action === "inventory") return { ok: true, products: catalog(true) };
+  if (
+    ["listFeedback", "getFeedback", "editFeedback", "deleteFeedback"].includes(
+      action,
+    )
+  )
+    return feedback(ss, action, body);
+  if (action === "deleteOrder") {
+    const id = body.originalId;
+    if (typeof id !== "string" || !/^([A-Z][0-9]){4}$/.test(id)) return fail();
+    const sheet = ss.getSheetByName("Order");
+    const matches =
+      sheet &&
+      sheet.getLastRow() > 1 &&
+      sheet
+        .getRange(2, 1, sheet.getLastRow() - 1, 1)
+        .createTextFinder(id)
+        .matchEntireCell(true)
+        .matchCase(true)
+        .findAll();
+    if (!matches || matches.length !== 1)
+      return fail("Không xác định được đơn hàng.", 409);
+    const row = matches[0].getRow();
+    const saved = sheet
+      .getRange(row, 1, 1, 5)
+      .getNotes()[0]
+      .filter((s) => s.startsWith(RECEIPT_NOTE_PREFIX))
+      .map((s) => s.slice(RECEIPT_NOTE_PREFIX.length))
+      .join("");
+    const old = saved ? JSON.parse(saved) : null;
+    if (
+      (old && old.orderId !== id) ||
+      body.version !== (old?.admin?.version || "")
+    )
+      return fail("Đơn đã thay đổi. Hãy tải lại.", 409);
+    PropertiesService.getScriptProperties().setProperty("retired:" + id, "1");
+    sheet.deleteRow(row);
+    return { ok: true, orderId: id };
+  }
   if (action === "saveOrder") {
     const { draft, originalId, version } = body;
     const invalid = draftError(draft);
@@ -406,4 +451,212 @@ export function dispatch(ss, body, secret, write, csv) {
     return result.ok ? { ok: true } : fail();
   }
   return fail();
+}
+
+// The dispatcher holds the script lock. Only createFeedback is public.
+function feedback(ss, action, body) {
+  const create = action === "createFeedback";
+  let sheet = ss.getSheetByName("Feedback");
+  if (!sheet) {
+    sheet = ss.insertSheet("Feedback", ss.getSheetByName("Product").getIndex());
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet
+      .getRange(1, 1, 1, 6)
+      .setValues([["ID", "Ngày gửi", "Tên", "Nội dung", "Số ảnh", "Phiên bản"]])
+      .setFontWeight("bold");
+    sheet.setFrozenRows(1);
+    sheet.setColumnWidth(4, 420);
+    sheet.hideColumns(6);
+  }
+  if (sheet.getRange(1, 1).getValue() !== "ID")
+    return fail("Kiểm tra tiêu đề tab Feedback.");
+  if (!sheet.getRange(1, 7).getValue()) {
+    sheet.getRange(1, 7).setValue("Ảnh Google Drive");
+    sheet.showColumns(7);
+  }
+  let previous = [];
+  const last = sheet.getLastRow();
+  const item = ([id, date, name, content, count, version]) => ({
+    id,
+    date,
+    name,
+    content,
+    count,
+    version,
+  });
+  if (action === "listFeedback") {
+    const page = Math.max(
+      1,
+      Math.min(Math.ceil((last - 1) / 20), Number(body.page) | 0),
+    );
+    const end = last - (page - 1) * 20,
+      n = Math.min(20, end - 1);
+    const items = n
+      ? sheet
+          .getRange(end - n + 1, 1, n, 6)
+          .getValues()
+          .reverse()
+          .map(item)
+      : [];
+    return { ok: true, items, total: last - 1, page };
+  }
+  let row = last + 1,
+    old;
+  if (!create) {
+    if (!idPattern.test(body.id) || typeof body.id !== "string" || last < 2)
+      return fail();
+    const found = sheet
+      .getRange(2, 1, last - 1, 1)
+      .createTextFinder(body.id)
+      .matchEntireCell(true)
+      .findNext();
+    if (!found) return fail("Góp ý không còn tồn tại.", 404);
+    row = found.getRow();
+    old = item(sheet.getRange(row, 1, 1, 6).getValues()[0]);
+    const cell = String(sheet.getRange(row, 7).getValue());
+    const legacy = cell.startsWith("_");
+    if (!legacy && cell)
+      previous = cell.split("\n").map((url) => {
+        const match =
+          /^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)\/view$/.exec(url);
+        if (!match) throw Error("Invalid image link");
+        return match[1];
+      });
+    if (action === "getFeedback") {
+      const images = legacy
+        ? JSON.parse(
+            sheet
+              .getRange(row, 7, 1, 25)
+              .getValues()[0]
+              .map((s) => String(s).slice(1))
+              .join(""),
+          )
+        : previous.map((file) => {
+            const result = UrlFetchApp.fetch(
+              "https://www.googleapis.com/drive/v3/files/" +
+                file +
+                "?alt=media",
+              {
+                headers: {
+                  Authorization: "Bearer " + ScriptApp.getOAuthToken(),
+                },
+              },
+            );
+            return Utilities.base64Encode(result.getContent());
+          });
+      return { ok: true, item: { ...old, images } };
+    }
+    if (!old.version || old.version !== body.version)
+      return fail("Góp ý đã thay đổi. Hãy tải lại.", 409);
+    if (action === "deleteFeedback") {
+      sheet.deleteRow(row);
+      trashFeedback(previous, old.id);
+      return { ok: true };
+    }
+  }
+  const { name, content, images } = body;
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    name.length > 120 ||
+    typeof content !== "string" ||
+    !content.trim() ||
+    content.length > 5000 ||
+    !Array.isArray(images) ||
+    images.length > 5 ||
+    images.some(
+      (s) =>
+        typeof s !== "string" ||
+        s.length > 220000 ||
+        s.length < 100 ||
+        !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(s),
+    )
+  )
+    return fail("Kiểm tra lại tên, nội dung và ảnh.");
+  const id = old?.id || nonce();
+  const uploaded = [];
+  const files = [];
+  try {
+    const folder = images.length ? shopFolders_().feedback : null;
+    const existing = previous.map((file) =>
+      Drive.Files.get(file, { fields: "id,name,parents,trashed" }),
+    );
+    for (const encoded of images) {
+      const bytes = Utilities.base64Decode(encoded);
+      if (
+        (bytes[bytes.length - 2] & 255) !== 255 ||
+        (bytes[bytes.length - 1] & 255) !== 217
+      )
+        throw Error("Invalid JPEG");
+      const filename = id + "-" + hex(encoded) + ".jpg";
+      const reuse = existing.find(
+        (f) =>
+          f.name === filename &&
+          !f.trashed &&
+          f.parents?.includes(folder) &&
+          !files.includes(f.id),
+      );
+      if (reuse) {
+        files.push(reuse.id);
+        continue;
+      }
+      const file = Drive.Files.create(
+        { name: filename, parents: [folder] },
+        Utilities.newBlob(bytes, "image/jpeg", filename),
+        { fields: "id" },
+      );
+      uploaded.push(file.id);
+      files.push(file.id);
+    }
+    const links = files
+      .map((file) => "https://drive.google.com/file/d/" + file + "/view")
+      .join("\n");
+    const values = [
+      id,
+      old?.date || new Date().toISOString(),
+      name.trim(),
+      content.trim(),
+      String(images.length),
+      nonce(),
+      links,
+    ];
+    if (row > sheet.getMaxRows()) sheet.insertRowAfter(last);
+    if (old && String(sheet.getRange(row, 7).getValue()).startsWith("_"))
+      values.push(...Array(24).fill(""));
+    sheet
+      .getRange(row, 1, 1, values.length)
+      .setRichTextValues([
+        values.map((v) =>
+          SpreadsheetApp.newRichTextValue().setText(String(v)).build(),
+        ),
+      ]);
+  } catch (e) {
+    trashFeedback(uploaded, id);
+    return fail("Không thể lưu góp ý. Vui lòng thử lại.", 503);
+  }
+  trashFeedback(
+    previous.filter((file) => !files.includes(file)),
+    id,
+  );
+  return { ok: true };
+}
+
+function trashFeedback(files, id) {
+  for (const file of files) {
+    try {
+      const info = Drive.Files.get(file, { fields: "name,parents" });
+      const folder = PropertiesService.getScriptProperties().getProperty(
+        "SELEVEN_FEEDBACK_FOLDER",
+      );
+      if (
+        folder &&
+        info.parents?.includes(folder) &&
+        info.name.startsWith(id + "-")
+      )
+        Drive.Files.update({ trashed: true }, file, null, { fields: "id" });
+    } catch {
+      console.warn("Feedback image cleanup failed");
+    }
+  }
 }

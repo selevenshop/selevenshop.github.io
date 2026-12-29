@@ -1,3 +1,4 @@
+import { stageFromSlug } from "@/lib/shop-orders";
 import { AuthSkeleton, ShopSkeleton } from "@/components/shop/ShopSkeleton";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -43,6 +44,7 @@ const DonHangView = React.lazy(() =>
     default: m.DonHangView,
   })),
 );
+const Feedback = React.lazy(() => import("@/app/shop/gop-y/page"));
 const Revenue = React.lazy(() => import("@/app/shop/doanh-thu/page"));
 function Detail({ handle }) {
   const { products, isFetching } = useProducts();
@@ -80,10 +82,13 @@ function route(path) {
       <Shop>
         {b === "san-pham" ? (
           <SanPhamView initialCategorySlug={c} initialBrandSlug={d} />
+        ) : b === "gop-y" || b === "feedback" ? (
+          <Feedback />
         ) : b === "doanh-thu" ? (
           <Revenue />
         ) : (
-          <DonHangView />
+          c && !stageFromSlug(c) ? <NotFound /> :
+          <DonHangView key={c} stage={stageFromSlug(c)} />
         )}
       </Shop>
     );
