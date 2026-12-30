@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { FeedbackForm } from "@/components/FeedbackForm";
 import { FaqAccordion } from "./FaqAccordion";
 
 const FAQS = [
@@ -36,10 +35,6 @@ const SUPPORT_PAGES: Record<string, { title: string; description: string }> = {
   },
   "sua-chua": {
     title: "Sửa Chữa",
-    description: "Nội dung đang cập nhật.",
-  },
-  "gop-y": {
-    title: "Góp Ý",
     description: "Nội dung đang cập nhật.",
   },
 };
@@ -94,7 +89,7 @@ export default async function SupportPage({
         {supportPage.title}
       </h1>
       <hr className="mt-4 border-0 border-t border-dashed border-[#d5dfdc]" />
-      {slug === "gop-y" ? <FeedbackForm /> : slug === "hoi-dap" ? (
+      {slug === "hoi-dap" ? (
         <FaqAccordion faqs={FAQS} />
       ) : slug === "sua-chua" ? (
         <div className="mt-8 space-y-7">

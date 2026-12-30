@@ -1,6 +1,6 @@
 "use client";
 
-import { feedbackPages, SyncTarget } from "@/components/shop/ShopSync";
+import { SyncTarget } from "@/components/shop/ShopSync";
 import { ShopContentSkeleton, ShopSkeleton } from "@/components/shop/ShopSkeleton";
 
 import { Suspense, useEffect, useState } from "react";
@@ -153,36 +153,10 @@ function RevenueIcon({ active }: { active: boolean }) {
   );
 }
 
-function FeedbackIcon({ active }: { active: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-5 w-5 flex-shrink-0"
-    >
-      <path
-        d="M5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H9l-5 3v-3.5a2.5 2.5 0 0 1-1-2v-8A2.5 2.5 0 0 1 5.5 4Z"
-        className="transition-all duration-300 ease-out"
-        fill={active ? "currentColor" : "none"}
-      />
-      <path
-        d="M7.5 9h9M7.5 12.5H13"
-        className="transition-all duration-300 ease-out"
-        stroke={active ? "#f0efec" : "currentColor"}
-      />
-    </svg>
-  );
-}
-
 const MENU_ITEMS = [
   { label: "Đơn Hàng", href: "/shop/don-hang", icon: OrdersIcon },
   { label: "Sản Phẩm", href: "/shop/san-pham", icon: ProductsIcon },
   { label: "Doanh Thu", href: "/shop/doanh-thu", icon: RevenueIcon },
-  { label: "Góp Ý", href: "/shop/gop-y", icon: FeedbackIcon },
 ];
 
 export default function ShopLayout({
@@ -199,7 +173,6 @@ export default function ShopLayout({
     const release = retainShopInventory();
     return () => {
       release();
-      feedbackPages.clear();
       clearShopOrderCache();
     };
   }, [authorized]);

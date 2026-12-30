@@ -1,13 +1,11 @@
 import { readFileSync } from "node:fs";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID, createHash, createHmac } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 const props = new Map([
   ["ORDER_WEBHOOK_SECRET", "unit-test"],
-  ["SHOP_ADMIN_EMAIL", "test@example.invalid"],
 ]);
-const cache = new Map(),
-  mails = [];
+const cache = new Map();
 const fake = {
   PropertiesService: {
     getScriptProperties: () => ({
@@ -24,16 +22,10 @@ const fake = {
   },
   Utilities: {
     getUuid: randomUUID,
-    computeHmacSha256Signature: (s, k) => [
-      ...createHmac("sha256", k).update(s).digest(),
-    ],
-    base64Encode: (s) => Buffer.from(s).toString("base64"),
-    base64EncodeWebSafe: (s) => Buffer.from(s).toString("base64url"),
-    formatDate: () => "",
-  },
-  MailApp: {
-    getRemainingDailyQuota: () => 100,
-    sendEmail: (...m) => mails.push(m),
+    DigestAlgorithm: { SHA_256: "sha256" },
+    computeDigest: (algorithm, value) => [...createHash(algorithm).update(value).digest()],
+    computeHmacSha256Signature: (value, key) => [...createHmac("sha256", key).update(value).digest()],
+    base64EncodeWebSafe: bytes => Buffer.from(bytes).toString("base64url"),
   },
   jsonOutput: (v) => ({ getContent: () => JSON.stringify(v) }),
   console,
@@ -97,109 +89,12 @@ for (const action of [
 ])
   assert.equal(call(action, { sessionId: "a".repeat(32) }).status, 401);
 assert.equal(call("catalog").products.length, 1);
-const historyKey = "SHOP_OTP_SEND_HISTORY_V1";
-const noon = Date.parse("2026-12-26T12:00:00+07:00");
-let clock = noon;
-fake.Date = class extends Date {
-  static now() {
-    return clock;
-  }
-};
-for (let i = 0; i < 5; i++) {
-  assert.equal(call("send").ok, true);
-  clock += 3601000;
-}
-assert.equal(mails.length, 5);
-const sixth = call("send");
-assert.equal(sixth.ok, false);
-assert.equal(sixth.captchaRequired, true);
-assert.ok(sixth.challenge.image);
-assert.equal(mails.length, 5);
-clock = noon + 12 * 3600000;
-assert.equal(call("send").ok, true);
-mails.length = 0;
-props.set(
-  historyKey,
-  JSON.stringify([1, 2, 3, 4, 5].map((i) => noon - i * 3600000)),
-);
-clock = noon;
-const bad = call("captcha");
-assert.equal(call("send", { captchaId: bad.id, captcha: "x" }).ok, false);
-assert.equal(mails.length, 0);
-const { id } = call("captcha");
-const captcha = [
-  ...createHmac("sha256", "unit-test")
-    .update("pages-v1:image:" + id)
-    .digest(),
-]
-  .filter((n) => n < 250)
-  .slice(0, 5)
-  .map((n) => n % 10)
-  .join("");
-const send = call("send", { captchaId: id, captcha });
-assert.equal(send.ok, true);
-assert.equal(mails.length, 1);
-assert.equal(call("send", { captchaId: id, captcha }).ok, false);
-const login = {
-  code: mails[0][2].match(/\d{6}/)[0],
-  challengeId: send.challengeId,
-};
-const session = call("login", login);
-assert.equal(session.ok, true);
-assert.equal(call("login", login).ok, false);
+const session = { sessionId: "a".repeat(32) };
+props.set("SHOP_TOTP_SESSIONS", JSON.stringify({ [session.sessionId]: Date.now() + 60000 }));
 assert.equal(call("inventory", session).products.length, 2);
 assert.equal(call("logout", session).ok, true);
 assert.equal(call("orders", session).status, 401);
 fake.Date = Date;
-const order = {
-  customerName: "Test",
-  phone: "0000000000",
-  provinceCode: "01",
-  address: "Test, Hà Nội",
-  paymentMethod: "COD",
-  currency: "VND",
-  items: [
-    {
-      id: "1",
-      handle: "demo",
-      price: 150,
-      quantity: 2,
-      color: "Blue",
-      warranty: "3 Tháng",
-    },
-  ],
-  totalAmount: 38300,
-  shippingFee: 38000,
-};
-assert.equal(call("order", { order: { ...order, totalAmount: 1 } }).ok, false);
-const submitted = call("order", { order });
-assert.equal(submitted.ok, true);
-assert.equal(written.receipt.order.totalAmount, 38300);
-assert.equal(written.receipt.order.customerName, "Test");
-const phoneResult = call("byPhone", { phone: order.phone });
-// The test fixture uses a synthetic 10-digit phone only.
-assert.equal(phoneResult.ok, true);
-assert.deepEqual(JSON.parse(JSON.stringify(phoneResult.orders)), [
-  { orderId: submitted.orderId },
-]);
-assert.equal(call("byPhone", { phone: "0111111111" }).orders.length, 0);
-assert.equal(call("byPhone", { phone: "bad" }).ok, false);
-const publicReceipt = call("lookup", { orderId: submitted.orderId });
-assert.equal(publicReceipt.ok, true);
-assert.equal(publicReceipt.receipt.redacted, true);
-assert.equal(publicReceipt.receipt.order.customerName, "");
-assert.equal(publicReceipt.receipt.order.address, "");
-assert.equal(publicReceipt.receipt.order.phone, "");
-assert.equal(publicReceipt.receipt.order.totalAmount, 38300);
-assert.equal(publicReceipt.accessToken, undefined);
-assert.equal(
-  call("lookup", {
-    orderId: submitted.orderId,
-    accessToken: submitted.accessToken,
-  }).receipt.order.customerName,
-  "Test",
-);
-assert.equal(call("lookup", { orderId: "Z9Z9Z9Z9" }).ok, false);
 assert.equal(call("orders").status, 401);
 console.log("Pages backend checks passed");
 
@@ -327,7 +222,7 @@ console.log(
 
 // Exercise admin writes through the production dispatch and mocked Sheets ranges.
 const sessionId = "9".repeat(32);
-props.set("SHOP_SESSIONS", JSON.stringify({ [sessionId]: Date.now() + 60000 }));
+props.set("SHOP_TOTP_SESSIONS", JSON.stringify({ [sessionId]: Date.now() + 60000 }));
 app.SpreadsheetApp.newRichTextValue = () => ({
   setText: (value) => ({ build: () => value }),
 });
@@ -381,7 +276,6 @@ const draft = {
   paymentMethod: "COD",
   shippingFee: 38000,
   paidAmount: 38000,
-  billUrl: "https://drive.google.com/file/d/test/view",
 };
 const submit = (changes = {}, params = {}) =>
   post({
@@ -394,114 +288,31 @@ const list = (stage) =>
   post({ pagesAction: "orders", sessionId, stage, query: "Mouse" });
 assert.equal(submit({}, { sessionId: "" }).status, 401);
 assert.equal(submit({ paidAmount: -1 }).ok, false);
-assert.equal(submit({ billUrl: "https://example.invalid/" }).ok, false);
-assert.equal(submit().ok, true);
-assert.equal(submit().status, 409);
+const created = submit();
+assert.equal(created.ok, true);
+const id = created.orderId;
+assert.match(id, /^([A-Z][0-9]){4}$/);
 const existing = list("Đang Xử Lí").orders[0];
 assert.equal(existing.receipt.order.totalAmount, 478000);
 assert.equal(existing.receipt.order.items[0].subtotal, 440000);
-assert.equal(existing.billUrl, draft.billUrl);
 assert.equal(existing.receipt.admin, undefined);
-const lookup = post({ pagesAction: "lookup", orderId: draft.orderId });
+assert.equal(post({ pagesAction: "lookup", orderId: id }).ok, false);
+const search = post({ pagesAction: "byPhone", phone: draft.phone });
+assert.equal(search.orders[0].orderId, id);
+const lookup = post({ pagesAction: "lookup", orderId: id, grant: search.grant });
 assert.equal(lookup.ok, true);
-assert.equal(JSON.stringify(lookup).includes("drive.google.com"), false);
-const authLookup = post({
-  action: "getOrderReceipt",
-  secret,
-  orderId: draft.orderId,
-  authorized: true,
-});
-assert.equal(authLookup.receipt.admin, undefined);
+assert.equal(lookup.receipt.order.phone, draft.phone);
 productData[1][3] = "999999";
-const editing = { originalId: draft.orderId, version: existing.version };
-assert.equal(
-  submit(
-    {
-      stage: "Đang Vận Chuyển",
-      paymentMethod: "Thanh Toán Một Phần",
-      paidAmount: 100000,
-      createdAt: "2000",
-    },
-    editing,
-  ).ok,
-  true,
-);
+const editing = { originalId: id, version: existing.version };
+assert.equal(submit({ stage: "Đang Vận Chuyển", paymentMethod: "Thanh Toán Một Phần", paidAmount: 100000 }, editing).ok, true);
 assert.equal(submit({}, editing).status, 409);
 assert.equal(list("Đang Xử Lí").total, 0);
 const edited = list("Đang Vận Chuyển").orders[0];
 assert.equal(edited.receipt.order.createdAt, existing.receipt.order.createdAt);
 assert.equal(edited.receipt.order.items[0].price, 220000);
 assert.equal(edited.receipt.order.paidAmount, 100000);
-const renamed = "X9X8X7X6";
-assert.equal(
-  submit(
-    { stage: "Đã Giao", orderId: renamed },
-    { ...editing, version: edited.version },
-  ).ok,
-  true,
-);
-assert.equal(submit().status, 409);
-assert.equal(list("Đã Giao").orders[0].orderId, renamed);
-assert.equal(post({ pagesAction: "lookup", orderId: draft.orderId }).ok, false);
+assert.equal(submit({ stage: "Đã Giao", orderId: "X9X8X7X6" }, { ...editing, version: edited.version }).ok, true);
+assert.equal(list("Đã Giao").orders[0].orderId, id);
 console.log(
-  "Order editing, conflict checks, status filters, snapshots and private bill links passed",
-);
-
-const files = [];
-app.Utilities.base64Decode = (data) => Array.from(Buffer.from(data, "base64"));
-app.Utilities.newBlob = (bytes, type, name) => ({ bytes, type, name });
-app.Drive = {
-  Files: {
-    create: (meta, blob) => {
-      files.push({ meta, blob });
-      return { id: "fake-file-" + files.length };
-    },
-  },
-};
-const bill = Buffer.from([
-  255,
-  216,
-  255,
-  ...Array(150).fill(0),
-  255,
-  217,
-]).toString("base64");
-const billDraft = { orderId: "X4Y3X2Z1", billUrl: "" };
-assert.equal(submit(billDraft, { bill: "bad" }).status, 422);
-assert.equal(files.length, 0);
-assert.equal(submit(billDraft, { bill }).ok, true);
-assert.equal(files.length, 4);
-assert.equal(files[3].meta.parents[0], "fake-file-2");
-assert.equal(
-  list("Đang Xử Lí").orders[0].billUrl,
-  "https://drive.google.com/file/d/fake-file-4/view",
-);
-assert.equal(
-  JSON.stringify(
-    post({ pagesAction: "lookup", orderId: billDraft.orderId }),
-  ).includes("fake-file"),
-  false,
-);
-assert.equal(JSON.stringify(rows.at(-1)).includes(bill), false);
-productData[1] = ["1", "demo", "Test", "150", "", '[{"name":"Blue"}]'];
-cache.clear();
-const newOrder = post({ pagesAction: "order", order: { ...order, bill } });
-assert.equal(newOrder.ok, true);
-assert.equal(files.length, 5);
-assert.equal(
-  rows.at(-1).receipt.admin.billUrl,
-  "https://drive.google.com/file/d/fake-file-5/view",
-);
-assert.equal(
-  JSON.stringify(
-    post({
-      pagesAction: "lookup",
-      orderId: newOrder.orderId,
-      accessToken: newOrder.accessToken,
-    }),
-  ).includes("fake-file"),
-  false,
-);
-console.log(
-  "Storefront and admin uploads, private Drive links and invalid bill rejection passed",
+  "Order editing, conflict checks, status filters, snapshots and order snapshots passed",
 );

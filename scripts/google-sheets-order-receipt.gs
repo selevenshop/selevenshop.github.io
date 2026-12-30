@@ -18,19 +18,9 @@ function lookupOrderReceipt(ss, request) {
   if (!cell) return jsonOutput({ok: false});
   const range = orders.getRange(cell.getRow(), 1, 1, 5);
   const row = range.getDisplayValues()[0];
-  if (request.authorized !== true) {
-    const cache = CacheService.getScriptCache();
-    const key = "order-phone-attempts:" + request.orderId;
-    const count = Number(cache.get(key) || 0);
-    if (count >= 5) return jsonOutput({ok: false});
-    const entered = String(request.phone || "").replace(/[^0-9]/g, "");
-    const stored = (String(row[3]).split(/\r?\n/)[1] || "").replace(/[^0-9]/g, "");
-    if (!stored || entered !== stored) {
-      cache.put(key, String(count + 1), 600);
-      return jsonOutput({ok: false});
-    }
-    cache.remove(key);
-  }
+  const phone = verifyOrderGrant_(request.grant, expected);
+  const stored = (String(row[3]).split(/\r?\n/)[1] || "").replace(/[^0-9]/g, "");
+  if (!phone || phone !== stored) return jsonOutput({ok: false});
   let receipt = null;
   try {
     const json = range.getNotes()[0].filter(note => note.startsWith(RECEIPT_NOTE_PREFIX)).map(note => note.slice(RECEIPT_NOTE_PREFIX.length)).join("");
@@ -41,7 +31,19 @@ function lookupOrderReceipt(ss, request) {
 }
 
 
-// Phone lookup returns only matching order codes, never access grants or customer info.
+function orderGrantSignature_(payload, secret) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature("order-grant:v1:" + payload, secret)).replace(/=+$/, "");
+}
+function verifyOrderGrant_(grant, secret) {
+  if (typeof grant !== "string" || !/^0[0-9]{9}\.[0-9]{10}\.[A-Za-z0-9_-]{43}$/.test(grant)) return "";
+  const parts = grant.split(".");
+  const expected = orderGrantSignature_(parts[0] + "." + parts[1], secret);
+  let diff = 0;
+  for (let i=0; i<expected.length; i++) diff |= expected.charCodeAt(i) ^ parts[2].charCodeAt(i);
+  return !diff && Number(parts[1]) > Math.floor(Date.now()/1000) ? parts[0] : "";
+}
+
+// Phone lookup returns matching codes and a short-lived grant for their details.
 function listOrderIdsByPhone(ss, request) {
   const expected = PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
   if (!expected || request.secret !== expected || !/^0[0-9]{9}$/.test(String(request.phone || ""))) return jsonOutput({ok:false});
@@ -56,7 +58,9 @@ function listOrderIdsByPhone(ss, request) {
     const id = codes[i][0];
     if (phone === request.phone && /^([A-Z][0-9]){4}$/.test(id)) ids.push(id);
   }
-  return jsonOutput({ok:true, orderIds: [...new Set(ids)].reverse()});
+  const payload = request.phone + "." + (Math.floor(Date.now()/1000) + 900);
+  const grant = payload + "." + orderGrantSignature_(payload, expected);
+  return jsonOutput({ok:true, orderIds: [...new Set(ids)].reverse(), grant});
 }
 
 function formatOrderHeader(ss, request) {
@@ -116,123 +120,83 @@ function listShopOrders(ss, request) {
       if (json) { const parsed=JSON.parse(json); if (parsed.orderId===row[0]) receipt=parsed; }
     } catch (error) {}
     const version=receipt?.admin?.version || "";
-    const billUrl=receipt?.admin?.billUrl || "";
     if(receipt)delete receipt.admin;
-    return {row,receipt,version,billUrl};
+    return {row,receipt,version};
   });
   return jsonOutput({ok:true, orders:orders, total:ids.length, page:page, pageSize:pageSize});
 }
 
-// Shop authentication and new-order notifications, fixed to the owner's inbox.
-// Deploy only after the script owner authorizes MailApp's send-only scope.
-function shopEmail() {
-  const email=PropertiesService.getScriptProperties().getProperty("SHOP_ADMIN_EMAIL");
-  if(!email) throw Error("Missing SHOP_ADMIN_EMAIL");
-  return email;
-}
-
-// Call inside the existing script lock. Unknown actions continue to product/order handling.
-function dispatchShopSecurity(request) {
-  const props=PropertiesService.getScriptProperties();
-  const secret=props.getProperty("ORDER_WEBHOOK_SECRET");
-  if(!secret || request.secret!==secret)return jsonOutput({ok:false});
-  if(request.action==="requestShopOtp")return requestShopOtp(request);
-  if(request.action==="verifyShopOtp")return verifyShopOtp(request);
-  if(!["logoutShop","logoutAllShop","checkShopSession"].includes(request.action))return null;
-  const sessions=liveSessions(props);
-  const id=request.sessionId;
-  if(!/^[a-f0-9]{32}$/.test(id)||!sessions[id])return jsonOutput({ok:false});
-  if(request.action!=="checkShopSession"){
-    delete sessions[id];
-    props.setProperty("SHOP_SESSIONS",JSON.stringify(request.action==="logoutAllShop"?{}:sessions));
-    console.info(request.action);
-  }
-  return jsonOutput({ok:true,sessionId:id});
-}
-function liveSessions(props){
-  const sessions=JSON.parse(props.getProperty("SHOP_SESSIONS")||"{}");
-  for(const id of Object.keys(sessions))if(sessions[id]<=Date.now())delete sessions[id];
+// Admin sessions are shared by the website and the Apps Script API.
+function liveSessions(props) {
+  const sessions = JSON.parse(props.getProperty("SHOP_TOTP_SESSIONS") || "{}");
+  for (const id of Object.keys(sessions)) if (sessions[id] <= Date.now()) delete sessions[id];
   return sessions;
 }
-function shopOtpDigest(code, challengeId, secret) {
-  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(code + ":" + challengeId, secret));
-}
-function requestShopOtp(request) {
-  const props=PropertiesService.getScriptProperties();
-  const secret=props.getProperty("ORDER_WEBHOOK_SECRET");
-  if (!secret || request.secret!==secret || !/^[a-f0-9]{32}$/.test(String(request.challengeId||"")) || !/^\d{6}$/.test(String(request.code||""))) return jsonOutput({ok:false});
-  const now=Date.now();
-  const history=JSON.parse(props.getProperty("SHOP_OTP_SEND_HISTORY_V1")||"[]").filter(t=>now-t<86400000);
-  const last=history.length?history[history.length-1]:0;
-  const hour=history.filter(t=>now-t<3600000);
-  if(now-last<60000) return jsonOutput({ok:false,retryAfter:Math.ceil((60000-(now-last))/1000)});
-  if(hour.length>=5) return jsonOutput({ok:false,retryAfter:Math.ceil((3600000-(now-hour[0]))/1000)});
-  if(history.length>=20) return jsonOutput({ok:false,retryAfter:Math.ceil((86400000-(now-history[0]))/1000)});
-  const cache=CacheService.getScriptCache();
-  const key="shop-otp:"+request.challengeId;
-  if(MailApp.getRemainingDailyQuota()<1) return jsonOutput({ok:false});
-  cache.put(key,JSON.stringify({hash:shopOtpDigest(request.code,request.challengeId,secret),expires:now+300000,attempts:0,newDevice:request.newDevice===true}),300);
-  try {
-    MailApp.sendEmail(shopEmail(),"Seleven | Mã đăng nhập", "Mã Đăng Nhập Seleven : "+request.code+"\nThời Hạn : "+Utilities.formatDate(new Date(now+300000),"Asia/Ho_Chi_Minh","HH:mm:ss dd/MM/yyyy")+"\nSố Lần Nhận Mã & Thông Báo Đơn Hàng Còn Lại : "+Math.max(0,MailApp.getRemainingDailyQuota()-1)+"/100");
-    if(/^[a-f0-9]{32}$/.test(request.previous||""))cache.remove("shop-otp:"+request.previous);
-    props.setProperty("SHOP_OTP_SEND_HISTORY_V1",JSON.stringify([...history,now]));
-  }catch(error){cache.remove(key);return jsonOutput({ok:false});}
-  return jsonOutput({ok:true});
-}
-
-function verifyShopOtp(request) {
-  const secret=PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
-  if(!secret||request.secret!==secret||!/^[a-f0-9]{32}$/.test(String(request.challengeId||""))||!/^\d{6}$/.test(String(request.code||""))) return jsonOutput({ok:false});
-  const cache=CacheService.getScriptCache(),key="shop-otp:"+request.challengeId;
-  const raw=cache.get(key);
-  if(!raw) return jsonOutput({ok:false});
-  const item=JSON.parse(raw);
-  const remaining=Math.ceil((item.expires-Date.now())/1000);
-  if(remaining<=0||item.attempts>=5){cache.remove(key);return jsonOutput({ok:false});}
-  if(shopOtpDigest(request.code,request.challengeId,secret)!==item.hash){
-    item.attempts++;
-    if(item.attempts>=5)cache.remove(key);else cache.put(key,JSON.stringify(item),remaining);
-    return jsonOutput({ok:false});
+function dispatchShopSecurity(request) {
+  if (!["logoutShop", "logoutAllShop", "checkShopSession"].includes(request.action)) return null;
+  const props = PropertiesService.getScriptProperties();
+  const secret = props.getProperty("ORDER_WEBHOOK_SECRET");
+  if (!secret || request.secret !== secret) return jsonOutput({ok:false});
+  const sessions = liveSessions(props), id = request.sessionId;
+  if (!/^[a-f0-9]{32}$/.test(id) || !sessions[id]) return jsonOutput({ok:false});
+  if (request.action !== "checkShopSession") {
+    delete sessions[id];
+    props.setProperty("SHOP_TOTP_SESSIONS", JSON.stringify(request.action === "logoutAllShop" ? {} : sessions));
   }
-  cache.remove(key);
-  const id=request.sessionId;
-  if(!/^[a-f0-9]{32}$/.test(id))return jsonOutput({ok:false});
-  const props=PropertiesService.getScriptProperties();
-  const sessions=liveSessions(props);
-  if(Object.keys(sessions).length>=50)delete sessions[Object.keys(sessions)[0]];
-  sessions[id]=Date.now()+28800000;
-  props.setProperty("SHOP_SESSIONS",JSON.stringify(sessions));
-  console.info("shopLogin");
-  if(item.newDevice){
-    try{MailApp.sendEmail(shopEmail(),"Seleven | Thiết bị mới đăng nhập","Đăng nhập lúc "+new Date().toISOString()+". Nếu không phải bạn, hãy đăng xuất tất cả thiết bị và đổi khóa thiết bị.");}
-    catch(error){console.warn("Login notification failed");}
+  return jsonOutput({ok:true, sessionId:id});
+}
+function totpKeyBytes_(secret) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  if (typeof secret === "string") secret = secret.trim().toUpperCase();
+  if (typeof secret !== "string" || !/^[A-Z2-7]{32,128}$/.test(secret)) return null;
+  let bits = 0, value = 0;
+  const bytes = [];
+  for (const ch of secret) {
+    value = (value << 5) | alphabet.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) { bits -= 8; bytes.push((value >>> bits) & 255); }
   }
-  return jsonOutput({ok:true,sessionId:id});
+  return bytes.map(b => b > 127 ? b - 256 : b);
 }
-
-function formatShopOrderNotification(row) {
-  const separator = "-----------------------";
-  const productLines = String(row[1] || "").split(/\r?\n/);
-  const totals = [];
-  while (productLines.length && /^(Tiền ship|Tổng thanh toán):/.test(productLines[productLines.length - 1])) {
-    totals.unshift(productLines.pop().replace(/^Tiền ship:\s*/, "Ship : ").replace(/^Tổng thanh toán:\s*/, "Tổng TT : "));
+function totpCode_(key, step) {
+  const counter = Array(8).fill(0);
+  for (let i = 7; i >= 0; i--) { counter[i] = (step % 256) > 127 ? (step % 256) - 256 : step % 256; step = Math.floor(step / 256); }
+  const mac = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, counter, key).map(b => b & 255);
+  const offset = mac[mac.length - 1] & 15;
+  const value = ((mac[offset] & 127) << 24) | (mac[offset+1] << 16) | (mac[offset+2] << 8) | mac[offset+3];
+  return String(value % 1000000).padStart(6, "0");
+}
+// Called under the script lock by doPost. A code can be used only once.
+function totpLogin_(code, sessionId) {
+  const props = PropertiesService.getScriptProperties();
+  const key = totpKeyBytes_(props.getProperty("SHOP_TOTP_SECRET"));
+  if (!key) return {ok:false, status:503, message:"Chưa thiết lập Google Authenticator."};
+  if (typeof sessionId !== "string" || !/^[a-f0-9]{32}$/.test(sessionId)) return {ok:false, status:400};
+  const limitKey = "SHOP_TOTP_FAILURES", lockMs = 5 * 60 * 1000;
+  const now = Date.now();
+  let failures = JSON.parse(props.getProperty(limitKey) || "{}");
+  if (!failures.until || failures.until <= now) failures = {count:0};
+  if (failures.count >= 3) return {ok:false, status:429, message:"Đã khóa 5 phút. Vui lòng thử lại sau."};
+  const recordFailure = () => {
+    props.setProperty(limitKey, JSON.stringify({count:(failures.count || 0) + 1, until:now + lockMs}));
+    return {ok:false, status:401, message:"Mã Không Chính Xác"};
+  };
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) return recordFailure();
+  const current = Math.floor(Date.now() / 30000);
+  const last = Number(props.getProperty("SHOP_TOTP_LAST_STEP") || 0);
+  let matched = -1;
+  for (const step of [current, current - 1, current + 1]) {
+    const expected = totpCode_(key, step);
+    let diff = 0;
+    for (let i = 0; i < 6; i++) diff |= expected.charCodeAt(i) ^ code.charCodeAt(i);
+    if (!diff && step > last) matched = step;
   }
-  const products = productLines.join("\n").trim().split(/\n\s*\n/).map(block => {
-    const lines = block.split("\n");
-    if (lines.length !== 3 || !lines[1].trim() || !/₫\s*×\s*\d+$/.test(lines[2])) return block;
-    const [color, ...details] = lines[1].split(" · ");
-    return [lines[0] + " " + color, details.join(" · "), lines[2]].filter(Boolean).join("\n");
-  }).join("\n\n");
-  const customer = String(row[3] || "").split(/\r?\n/);
-  const contact = [customer.slice(0, 2).filter(Boolean).join(" - "), ...customer.slice(2)].filter(Boolean).join("\n");
-  const payment = String(row[2] || "").replace(/^Chuyển khoản(?=\r?\n|$)/, "Chuyển Khoản").replace(/(^|\n)Tổng tiền chuyển khoản:\s*/g, "$1");
-  return [String(row[0]), [products, ...totals].filter(Boolean).join("\n"), contact, payment].join("\n\n" + separator + "\n\n") + "\n\n" + separator + "\nGHI CHÚ\n" + String(row[4] || "");
+  if (matched < 0) return recordFailure();
+  props.setProperty("SHOP_TOTP_LAST_STEP", String(matched));
+  const sessions = liveSessions(props);
+  if (Object.keys(sessions).length >= 50) delete sessions[Object.keys(sessions)[0]];
+  sessions[sessionId] = Date.now() + 28800000;
+  props.setProperty("SHOP_TOTP_SESSIONS", JSON.stringify(sessions));
+  props.deleteProperty(limitKey);
+  return {ok:true, authorized:true, sessionId};
 }
-function sendShopOrderNotification(row) {
-  try {
-    if(MailApp.getRemainingDailyQuota()<=25) return false;
-    MailApp.sendEmail(shopEmail(),"Seleven | Đơn hàng mới "+row[0],formatShopOrderNotification(row));
-    return true;
-  }catch(error){console.warn("Seleven order notification failed");return false;}
-}
-function authorizeSelevenMail() { return MailApp.getRemainingDailyQuota(); }

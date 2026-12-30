@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { formatPrice as money } from "@/data/products";
 import { getReceiptAmounts } from "@/lib/order-receipt";
-import { stages, stageSlugs, validBill, type Stage } from "@/lib/shop-orders";
+import { stages, stageSlugs, type Stage } from "@/lib/shop-orders";
 import {
   clearShopOrderCache,
 
@@ -37,7 +37,7 @@ const icons = [ClipboardList, Truck, PackageCheck, Wallet];
 const muted = "text-xs font-medium leading-5 text-[#627873]";
 const amountRow = muted + " flex items-start gap-1.5";
 function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
-  const { orderId, receipt, billUrl } = item;
+  const { orderId, receipt } = item;
   const o = receipt?.order;
   const amounts = receipt && getReceiptAmounts(receipt);
   const [name, phone, ...address] = item.row[3].split("\n");
@@ -133,23 +133,6 @@ function OrderRow({ item, onEdit }: { item: ShopOrder; onEdit: () => void }) {
         ) : (
           <p className="whitespace-pre-line">{item.row[2]}</p>
         )}
-        {billUrl && validBill(billUrl) ? (
-          <a
-            href={billUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="inline-block font-semibold text-blue-600 underline underline-offset-2"
-          >
-            {cod ? "Bill Cọc" : "Bill Chuyển Khoản"}
-          </a>
-        ) : (
-          <span className={muted}>Chưa có bill</span>
-        )}
-      </div>
-      <div className="col-span-2 md:col-span-1">
-        <p className="font-bold">{o?.customerName || name}</p>
-        <p className="font-semibold">{o?.phone || phone}</p>
         <p className={muted}>{o?.address || address.join(", ")}</p>
         <p className="whitespace-pre-line text-red-600">
           {o?.note || item.row[4]}

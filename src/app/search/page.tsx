@@ -1,2 +1,2 @@
 import { redirect } from "next/navigation";
-export default function SearchPage() { redirect("/search/order"); }
+export default function SearchPage() { redirect("/search/phone"); }

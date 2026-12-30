@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { CartProvider } from "@/components/cart/CartContext";
 import { LayoutShell } from "@/components/layout/LayoutShell";
 
 const notie = localFont({
@@ -89,9 +88,7 @@ export default function RootLayout({
   return (
     <html lang="vi" className={`${notie.variable} ${instrumentSans.variable}`}>
       <body className="min-h-screen bg-[#fdf7ee] text-[#163832] antialiased">
-        <CartProvider>
           <LayoutShell>{children}</LayoutShell>
-        </CartProvider>
       </body>
     </html>
   );

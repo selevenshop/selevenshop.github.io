@@ -1,6 +1,6 @@
 import { StoreImage } from "@/components/ui/StoreImage";
 import { Price } from "@/components/ui/Price";
-import type { CartItem } from "@/components/cart/CartContext";
+import type { ReceiptProduct } from "@/lib/order-types";
 
 function getColorSwatch(color: string) {
   const normalized = color.toLocaleLowerCase("vi");
@@ -12,7 +12,7 @@ function getColorSwatch(color: string) {
   return "#b8b8b8";
 }
 
-type OrderProductLineProps = Pick<CartItem, "image" | "title" | "color" | "option" | "warranty" | "price" | "quantity">;
+type OrderProductLineProps = Pick<ReceiptProduct, "image" | "title" | "color" | "option" | "warranty" | "price" | "quantity">;
 
 export function OrderProductLine({ item }: { item: OrderProductLineProps }) {
   return (

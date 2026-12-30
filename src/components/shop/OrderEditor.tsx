@@ -10,7 +10,6 @@ import {
   type Product,
 } from "@/data/products";
 import { StoreImage } from "@/components/ui/StoreImage";
-import { encodeBill } from "@/lib/order-bill";
 import { useProducts } from "@/hooks/useProducts";
 import {
   draftError,
@@ -21,7 +20,7 @@ import {
   type Payment,
 } from "@/lib/shop-orders";
 import type { ShopOrder } from "@/lib/shop-orders-cache";
-import type { OrderItemPayload as Line } from "@/lib/order-submission";
+import type { OrderItemPayload as Line } from "@/lib/order-types";
 
 const field =
   "mt-1.5 block w-full min-w-0 rounded-xl border border-[#e6e1d8] bg-white px-3 py-2.5 text-base font-medium text-[#163832] outline-none focus:border-[#4ba89b] read-only:bg-[#f7f7f5] sm:text-sm";
@@ -45,12 +44,6 @@ export function orderTime(iso?: string) {
     year: "numeric",
   });
 }
-function generateId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return Array.from(bytes, (n, i) =>
-    i % 2 ? String(n % 10) : String.fromCharCode(65 + (n % 26)),
-  ).join("");
-}
 function initialDraft(item: ShopOrder | null): OrderDraft {
   const o = item?.receipt?.order;
   const [customerName = "", phone = "", ...address] = (
@@ -61,7 +54,7 @@ function initialDraft(item: ShopOrder | null): OrderDraft {
     o?.paymentMethod ??
     (item?.row[2]?.startsWith("COD") ? "COD" : "Chuyển Khoản");
   return {
-    orderId: item?.orderId ?? generateId(),
+    orderId: item?.orderId ?? "",
     customerName: o?.customerName ?? customerName,
     phone: o?.phone ?? phone,
     address: o?.address ?? address.join(", "),
@@ -73,7 +66,6 @@ function initialDraft(item: ShopOrder | null): OrderDraft {
       o?.paidAmount ??
       (paymentMethod === "COD" ? shippingFee : (o?.totalAmount ?? 0)),
     stage: o?.stage ?? stages[0],
-    billUrl: item?.billUrl ?? "",
   };
 }
 function Dialog({
@@ -255,7 +247,7 @@ function LineEditor({
               className={action}
               onClick={() =>
                 setLine({
-                  id: "manual-" + generateId(),
+                  id: "manual-" + crypto.randomUUID(),
                   title: query.trim(),
                   model: "",
                   color: "",
@@ -458,7 +450,6 @@ export function OrderEditor({
   const [draft, setDraft] = useState(() => initialDraft(item));
   const [tab, setTab] = useState(0);
   const [editing, setEditing] = useState<number>();
-  const [bill, setBill] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const subtotal = itemsTotal(draft.items);
@@ -499,13 +490,12 @@ export function OrderEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           draft,
-          bill: bill ? await encodeBill(bill) : undefined,
           originalId: item?.orderId,
           version: item?.version,
         }),
       });
       const json = await res.json();
-      if (!res.ok || !json.ok || json.orderId !== draft.orderId)
+      if (!res.ok || !json.ok || !json.orderId || (item && json.orderId !== item.orderId))
         throw Error(json.message || "Chưa thể lưu đơn hàng.");
       onSaved(draft.stage);
     } catch (e) {
@@ -581,14 +571,7 @@ export function OrderEditor({
               <div className="grid grid-cols-2 gap-3">
                 <label>
                   ID
-                  <input
-                    className={field}
-                    value={draft.orderId}
-                    maxLength={8}
-                    onChange={(e) =>
-                      update({ orderId: e.target.value.toUpperCase() })
-                    }
-                  />
+                  <input className={field} readOnly value={draft.orderId || "Tự tạo khi lưu"} />
                 </label>
                 <label>
                   Thời gian
@@ -784,40 +767,6 @@ export function OrderEditor({
                     <span>Còn phải thu</span>
                     <span>{money(total - draft.paidAmount)}</span>
                   </div>
-                )}
-              </div>
-              <label className="block">
-                Link {cod ? "bill cọc" : "bill chuyển khoản"} trên Drive
-                <input
-                  type="url"
-                  className={field}
-                  placeholder="https://drive.google.com/file/d/…"
-                  disabled={!!bill}
-                  value={draft.billUrl}
-                  onChange={(e) => update({ billUrl: e.target.value.trim() })}
-                />
-              </label>
-              <div className={row}>
-                <label className={action}>
-                  Chọn ảnh bill
-                  <input
-                    type="file"
-                    className="sr-only"
-                    accept="image/*"
-                    onChange={(e) => {
-                      if (e.target.files?.[0]) setBill(e.target.files[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {bill && (
-                  <button
-                    className="min-w-0 truncate text-xs text-red-600"
-                    onClick={() => setBill(undefined)}
-                    type="button"
-                  >
-                    Bỏ ảnh · {bill.name}
-                  </button>
                 )}
               </div>
             </>

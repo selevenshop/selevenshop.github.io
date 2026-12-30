@@ -135,12 +135,6 @@ export function Footer() {
                 >
                   Hỏi Đáp
                 </Link>
-                <Link
-                  href="/ho-tro/gop-y"
-                  className="text-sm text-white/85 transition-colors hover:text-white"
-                >
-                  Góp Ý
-                </Link>
               </div>
             </div>
 

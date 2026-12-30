@@ -1,5 +1,4 @@
 const sessionKey = "seleven:pages:session";
-const pending = "seleven:pages:otp";
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -36,28 +35,17 @@ export async function apiFetch(url, init = {}) {
   const method = init.method || "GET";
   const body = init.body ? JSON.parse(init.body) : {};
   const sessionId = sessionStorage.getItem(sessionKey);
-  const challenge = JSON.parse(sessionStorage.getItem(pending) || "{}");
   const perform = async (action, fields = {}) =>
     call(action, fields, init.signal);
   let result;
-  if (url === "/api/shop/session/otp") {
-    if (method === "GET") result = await perform("captcha");
-    else {
-      result = await perform("send", {
-        captchaId: body.captchaId,
-        captcha: body.captcha,
-        previous: challenge.challengeId,
-      });
-      if (result.ok) sessionStorage.setItem(pending, JSON.stringify(result));
-    }
-  } else if (url.startsWith("/api/shop/session")) {
+  if (url.startsWith("/api/shop/session")) {
     if (method === "GET") {
       if (!sessionId)
-        return json({ authorized: false, expiresAt: challenge.expiresAt });
+        return json({ authorized: false });
       result = await perform("session", { sessionId });
       if (result.status === 401) {
         sessionStorage.removeItem(sessionKey);
-        return json({ authorized: false, expiresAt: challenge.expiresAt });
+        return json({ authorized: false });
       }
     } else if (method === "DELETE") {
       result = await perform(url.endsWith("?all=1") ? "logoutAll" : "logout", {
@@ -65,33 +53,22 @@ export async function apiFetch(url, init = {}) {
       });
       if (result.ok || result.status === 401) {
         sessionStorage.removeItem(sessionKey);
-        sessionStorage.removeItem(pending);
         return json({ authorized: false });
       }
     } else {
-      result = await perform("login", {
-        challengeId: challenge.challengeId,
-        code: body.code,
-      });
+      result = await perform("login", { code: body.code });
+      if (!result.ok && (!result.message || result.message === "Không thể thực hiện yêu cầu.")) {
+        const status = await perform("authStatus");
+        if (status.authVersion !== "totp-v1")
+          result = { ok: false, status: 503, message: "Apps Script chưa được cập nhật sang Google Authenticator." };
+        else if (!status.configured)
+          result = { ok: false, status: 503, message: "Chưa thiết lập SHOP_TOTP_SECRET trong Apps Script." };
+      }
       if (result.ok && result.sessionId) {
         sessionStorage.setItem(sessionKey, result.sessionId);
-        sessionStorage.removeItem(pending);
       }
     }
-  } else if (url === "/api/feedback")
-    result = await perform(
-      method === "POST"
-        ? "createFeedback"
-        : method === "PATCH"
-          ? "editFeedback"
-          : method === "DELETE"
-            ? "deleteFeedback"
-            : body.id
-              ? "getFeedback"
-              : "listFeedback",
-      { ...body, sessionId },
-    );
-  else if (url === "/api/shop/orders" && method === "DELETE")
+  } else if (url === "/api/shop/orders" && method === "DELETE")
     result = await perform("deleteOrder", { ...body, sessionId });
   else if (url === "/api/shop/orders")
     result =
@@ -101,7 +78,6 @@ export async function apiFetch(url, init = {}) {
             draft: body.draft,
             originalId: body.originalId,
             version: body.version,
-            bill: body.bill,
           })
         : await perform("orders", {
             stage: body.stage,
@@ -131,11 +107,12 @@ export async function apiFetch(url, init = {}) {
         { id: body.id, product: body.product, status: body.status, sessionId },
       );
     }
-  } else if (url === "/api/order")
-    result = await perform("order", { order: body });
-  else if (url === "/api/order/lookup") result = await perform("lookup", body);
+  } else if (url === "/api/order/lookup") result = await perform("lookup", { ...body, grant: sessionStorage.getItem("seleven:order:grant") });
   else if (url === "/api/order/by-phone")
+    {
     result = await perform("byPhone", { phone: body.phone });
+    if (result.ok && result.grant) sessionStorage.setItem("seleven:order:grant", result.grant);
+  }
   else throw Error("Unknown API");
   if (result.status === 401 && sessionId) {
     sessionStorage.removeItem(sessionKey);

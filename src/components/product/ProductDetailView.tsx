@@ -1,22 +1,18 @@
 "use client";
 
 import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Minus,
-  Plus,
-  X,
 } from "lucide-react";
 import { getWarrantyOptions, isWarrantyAvailable, Product } from "@/data/products";
 import { Price } from "@/components/ui/Price";
-import { QuantityInput } from "@/components/ui/QuantityInput";
-import { BlurReplace } from "@/components/ui/BlurReplace";
-import { useCart } from "@/components/cart/CartContext";
+import { copyInquiry, inquiryText } from "@/lib/product-inquiry";
+import { QuickAddModal } from "@/components/product/QuickAddModal";
 
 interface ProductDetailViewProps {
   product: Product;
@@ -24,7 +20,6 @@ interface ProductDetailViewProps {
 
 export function ProductDetailView({ product }: ProductDetailViewProps) {
   const router = useRouter();
-  const { addItem } = useCart();
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [selectedOptionIdx, setSelectedOptionIdx] = useState(() => {
     const firstColor =
@@ -45,24 +40,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
   } | null>(null);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [touchOffsetX, setTouchOffsetX] = useState(0);
-  const [mobileSheetMode, setMobileSheetMode] = useState<"cart" | "buy" | null>(null);
-
-  useEffect(() => {
-    if (!mobileSheetMode) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setMobileSheetMode(null);
-      }
-    };
-    window.addEventListener("resize", handleResize);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [mobileSheetMode]);
-  const [quantity, setQuantity] = useState(1);
+  const [contactOpen, setContactOpen] = useState(false);
 
   const sortedColors = product.colors.filter((color) => !color.disabled);
   const activeColor = sortedColors[selectedColorIdx] || product.colors[0];
@@ -141,32 +119,9 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
     }
   };
 
-  const handleAddToCart = (openDrawer = true) => {
-    addItem(
-      {
-        productId: activeOption
-          ? `${product.id}-${activeOption.label}`
-          : product.id,
-        handle: product.handle,
-        title: product.title,
-        model: product.model,
-        color: activeColor.name,
-        option: activeOption?.label,
-        warranty: selectedWarranty,
-        price: activePrice,
-        currency: product.currency,
-        image: activeColor.image,
-      },
-      quantity,
-      openDrawer
-    );
-  };
-
-
-
-  const handleBuyNow = () => {
-    handleAddToCart(false);
-    router.push("/checkout");
+  const openContact = () => {
+    void copyInquiry(inquiryText(product, selectedColorIdx, selectedOptionIdx, selectedWarranty));
+    setContactOpen(true);
   };
 
   return (
@@ -604,63 +559,11 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
             </div>
           </div>
 
-          {/* Quantity */}
-          <div className="mt-5 hidden lg:block">
-            <p className="text-sm font-semibold text-[#526b66]">Số Lượng</p>
-            <div className="mt-2.5 inline-flex h-11 items-center rounded-full border border-[#e5e5e3] bg-white">
-              <button
-                type="button"
-                disabled={quantity <= 1}
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                aria-label="Decrease quantity"
-                className={`rounded-l-full px-3.5 py-2.5 transition-colors ${
-                  quantity <= 1
-                    ? "text-[#999999]/50 cursor-not-allowed"
-                    : "text-[#1a1a1a] hover:bg-[#f5f5f3] cursor-pointer"
-                }`}
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <QuantityInput
-                value={quantity}
-                onChange={setQuantity}
-                className="w-10 bg-transparent text-center text-sm font-semibold text-[#1a1a1a] focus:outline-none"
-              />
-              <button
-                onClick={() => setQuantity((q) => q + 1)}
-                aria-label="Increase quantity"
-                className="px-3.5 py-2.5 text-[#1a1a1a] hover:bg-[#f5f5f3] rounded-r-full cursor-pointer"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Add to Cart & Buy Now (Desktop only) */}
-          <div className="mt-6 hidden items-center gap-3 lg:flex">
-
-            <button
-              onClick={() => handleAddToCart()}
-              className="hidden h-14 items-center justify-center gap-2 rounded-full border border-[#4ba89b] bg-white px-9 text-[#4ba89b] transition-colors duration-300 hover:border-[#3b8d82] hover:bg-[#4ba89b]/5 hover:text-[#3b8d82] cursor-pointer lg:inline-flex"
-            >
-              <span className="text-sm font-semibold leading-tight">Thêm Giỏ Hàng</span>
-              <BlurReplace replaceKey={quantity >= 2 ? quantity : "none"} duration={650} blur={8}>
-                {quantity >= 2 ? (
-                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4ba89b] px-1.5 text-xs font-bold text-white">
-                    {quantity}
-                  </span>
-                ) : null}
-              </BlurReplace>
-            </button>
-
-            <button
-              onClick={() => handleAddToCart()}
-              className="hidden h-14 flex-col items-center justify-center rounded-full bg-[#1a1a1a] px-24 text-white transition-colors hover:bg-black/85 cursor-pointer lg:inline-flex"
-            >
-              <span className="text-sm font-semibold leading-tight">Mua Ngay</span>
-              <span className="mt-0.5 text-base font-bold leading-tight text-white/95">
-                <Price value={activePrice * quantity} />
-              </span>
+          <div className="mt-6 hidden lg:flex">
+            <button type="button" onClick={openContact}
+              className="inline-flex h-14 flex-col items-center justify-center rounded-full bg-[#1a1a1a] px-24 text-white hover:bg-black/85 cursor-pointer">
+              <span className="text-sm font-semibold leading-tight">Liên Hệ Mua</span>
+              <span className="mt-0.5 text-base font-bold leading-tight"><Price value={activePrice} /></span>
             </button>
           </div>
 
@@ -680,280 +583,16 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
         </div>
       </div>
 
-      {/* Backdrop Overlay for Mobile & iPad Expandable Sheet */}
-      {mobileSheetMode && (
-        <div
-          onClick={() => setMobileSheetMode(null)}
-          className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] transition-opacity duration-300 lg:hidden"
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Fixed Bottom Action Bar / Expandable Sheet on Mobile & iPad */}
-      <div className="fixed inset-x-0 bottom-3 z-[51] px-4 lg:hidden">
-        <div
-          className={`mx-auto overflow-hidden border border-[#e5e5e3]/60 bg-white/90 shadow-xl backdrop-blur-md isolate [backface-visibility:hidden] [transform:translateZ(0)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            mobileSheetMode
-              ? "max-w-[575px] rounded-[24px] px-4 py-4"
-              : "max-w-[767px] rounded-[34px] px-3 py-2.5"
-          }`}
-        >
-          {/* Expandable Variant Selector */}
-          <div
-            className={`grid transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              mobileSheetMode
-                ? "mb-3 grid-rows-[1fr] opacity-100 blur-0"
-                : "mb-0 grid-rows-[0fr] opacity-0 blur-[8px] pointer-events-none"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <div className="flex items-center justify-between pb-3">
-                <span className="text-base font-bold text-[#163832]">Tuỳ Chỉnh Sản Phẩm</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileSheetMode(null)}
-                  aria-label="Đóng"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e6e1d8] bg-white text-[#163832] hover:bg-[#f3efe8] cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-3 pt-1">
-                <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl bg-white p-1.5">
-                  <StoreImage
-                    src={activeColor?.image || "/images/placeholder.svg"}
-                    alt={product.title}
-                    className="h-full w-full object-contain"
-                  />
-                </div>
-                <div>
-                  <p className="flex flex-wrap items-center gap-1.5 text-base font-black text-[#163832]">
-                    <span>{product.title.replace(" Mod Switch Slient", "")}</span>
-                    {(product.custom?.toLowerCase().includes("mod-slient") ||
-                      product.title.includes("Mod Switch Slient")) && (
-                      <span className="rounded-full bg-[#163832] px-2 py-0.5 text-[10px] font-bold text-white">
-                        Mod Slient
-                      </span>
-                    )}
-                  </p>
-                  <p className="mt-0.5 text-sm font-semibold text-[#163832]">
-                    <Price value={activePrice} />
-                  </p>
-                </div>
-              </div>
-
-              {/* Colors */}
-              <div className="mt-4 border-t border-[#e6e1d8] pt-4">
-                <p className="text-xs font-semibold text-[#526b66]">
-                  Màu Sắc : <span className="text-[#163832]">{activeColor?.name}</span>
-                </p>
-                <div className="mt-2 flex flex-wrap gap-3.5 py-1 pl-1.5">
-                  {sortedColors.map((color, idx) => (
-                    <button
-                      key={color.name}
-                      type="button"
-                      onClick={() => handleColorSelect(idx)}
-                      aria-label={color.name}
-                      className={`h-6 w-6 rounded-full shadow-[inset_0_2px_4px_rgba(0,0,0,0.22)] transition-transform cursor-pointer ${
-                        idx === selectedColorIdx
-                          ? "scale-110 ring-2 ring-[#163832] ring-offset-2"
-                          : "hover:scale-105"
-                      }`}
-                      style={{
-                        backgroundColor: color.hex,
-                        backgroundImage: color.swatchImage
-                          ? `url(${catalogImage(color.swatchImage)})`
-                          : undefined,
-                        backgroundSize: "cover",
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Options */}
-              {product.options && product.options.length > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold text-[#526b66]">Phân Loại</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {product.options.map((opt, idx) => {
-                      const available = isOptionAvailable(idx, activeColor?.name ?? "");
-                      return (
-                        <button
-                          key={opt.label}
-                          type="button"
-                          disabled={!available}
-                          onClick={() => available && handleOptionSelect(idx)}
-                          className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors duration-300 ${
-                            !available
-                              ? "border-[#e5e5e3] bg-transparent text-[#999999] line-through cursor-not-allowed"
-                              : idx === selectedOptionIdx
-                              ? "border-[#163832] bg-[#163832] text-white cursor-pointer"
-                              : "border-[#e5e5e3] bg-white text-[#163832] hover:border-[#4ba89b] cursor-pointer"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {activeOption?.desc && (
-                    <p className="mt-2 text-xs italic text-[#526b66]">
-                      *{" "}
-                      {activeColor?.name?.toLowerCase() === "trắng" &&
-                      activeOption.desc === "Ngoại hình tạm, có vết xước hoặc bóng nhẹ"
-                        ? "Ngoại hình tạm, có vết xước hoặc ố nhẹ"
-                        : activeOption.desc}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* Warranty */}
-              <div className="mt-4">
-                <p className="text-xs font-semibold text-[#526b66]">Bảo Hành</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {warrantyOptions.map((warranty) => {
-                    const available = isWarrantyAvailable(
-                      warranty,
-                      activeColor?.name ?? "",
-                      activeOption?.label
-                    );
-                    return (
-                      <button
-                        key={warranty.label}
-                        type="button"
-                        disabled={!available}
-                        onClick={() => available && setSelectedWarranty(warranty.label)}
-                        className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors duration-300 ${
-                          !available
-                            ? "border-[#e5e5e3] bg-transparent text-[#999999] line-through cursor-not-allowed"
-                            : warranty.label === selectedWarranty
-                            ? "border-[#163832] bg-[#163832] text-white cursor-pointer"
-                            : "border-[#e5e5e3] bg-white text-[#163832] hover:border-[#4ba89b] cursor-pointer"
-                        }`}
-                      >
-                        {warranty.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Quantity */}
-              <div className="mt-4 flex items-center justify-between pb-3">
-                <p className="text-xs font-semibold text-[#526b66]">Số Lượng</p>
-                <div className="inline-flex h-9 items-center rounded-full border border-[#e5e5e3] bg-white">
-                  <button
-                    type="button"
-                    disabled={quantity <= 1}
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    aria-label="Decrease quantity"
-                    className={`rounded-l-full px-3 py-1.5 transition-colors ${
-                      quantity <= 1
-                        ? "text-[#999999]/50 cursor-not-allowed"
-                        : "text-[#1a1a1a] hover:bg-[#f5f5f3] cursor-pointer"
-                    }`}
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="w-8 text-center text-sm font-semibold text-[#1a1a1a] select-none">
-                    {quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setQuantity((q) => q + 1)}
-                    aria-label="Increase quantity"
-                    className="rounded-r-full px-3 py-1.5 text-[#1a1a1a] hover:bg-[#f5f5f3] cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom Action Buttons */}
-          <div
-            className={`flex items-stretch overflow-hidden ${
-              mobileSheetMode ? "border-t border-[#e6e1d8] pt-3" : ""
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                if (mobileSheetMode === "cart") {
-                  handleAddToCart();
-                  setMobileSheetMode(null);
-                } else {
-                  setMobileSheetMode("cart");
-                }
-              }}
-              aria-label="Thêm Giỏ Hàng"
-              className={`inline-flex items-center justify-center gap-2 rounded-full bg-[#4ba89b] py-3 text-white transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-[#3b8d82] cursor-pointer overflow-hidden whitespace-nowrap ${
-                mobileSheetMode === "buy"
-                  ? "w-0 min-w-0 px-0 opacity-0 pointer-events-none"
-                  : mobileSheetMode === "cart"
-                  ? "flex-1 px-6 opacity-100"
-                  : "flex-shrink-0 px-6 opacity-100 md:flex-1 md:px-4"
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={`h-5 w-5 flex-shrink-0 ${mobileSheetMode === "cart" ? "" : "md:hidden"}`}
-              >
-                <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-                <path d="M3 6h18" />
-                <path d="M12 11v6" />
-                <path d="M9 14h6" />
-              </svg>
-              <span
-                className={`text-sm font-semibold leading-tight ${
-                  mobileSheetMode === "cart" ? "inline" : "hidden md:inline"
-                }`}
-              >
-                Thêm Giỏ Hàng
-              </span>
-            </button>
-
-            <div
-              className={`transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                mobileSheetMode ? "w-0" : "w-3 flex-shrink-0"
-              }`}
-            />
-
-            <button
-              type="button"
-              onClick={() => {
-                if (mobileSheetMode === "buy") {
-                  handleBuyNow();
-                  setMobileSheetMode(null);
-                } else {
-                  setMobileSheetMode("buy");
-                }
-              }}
-              className={`inline-flex flex-col items-center justify-center rounded-full bg-[#1a1a1a] py-2.5 text-white transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-black/85 cursor-pointer overflow-hidden whitespace-nowrap ${
-                mobileSheetMode === "cart"
-                  ? "w-0 min-w-0 px-0 opacity-0 pointer-events-none"
-                  : mobileSheetMode === "buy"
-                  ? "flex-1 px-6 opacity-100"
-                  : "flex-1 px-4 opacity-100 md:flex-[1.3]"
-              }`}
-            >
-              <span className="text-xs font-semibold leading-tight">Mua Ngay</span>
-              <span className="mt-0.5 text-sm font-bold leading-tight text-white/95">
-                <Price value={activePrice * quantity} />
-              </span>
-            </button>
-          </div>
-        </div>
+      <div className="fixed inset-x-0 bottom-3 z-40 px-4 lg:hidden">
+        <button type="button" onClick={openContact}
+          className="mx-auto flex w-full max-w-[767px] flex-col items-center justify-center rounded-full bg-[#1a1a1a] py-2.5 text-white shadow-xl">
+          <span className="text-xs font-semibold">Liên Hệ Mua</span>
+          <span className="mt-0.5 text-sm font-bold"><Price value={activePrice} /></span>
+        </button>
       </div>
+      {contactOpen && <QuickAddModal product={product} initialColorIdx={selectedColorIdx}
+        initialOptionIdx={selectedOptionIdx} initialWarranty={selectedWarranty}
+        onClose={() => setContactOpen(false)} />}
     </div>
   );
 }

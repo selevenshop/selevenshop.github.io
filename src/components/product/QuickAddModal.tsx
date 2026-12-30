@@ -1,25 +1,28 @@
 "use client";
 
 import { StoreImage } from "@/components/ui/StoreImage";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { getWarrantyOptions, isWarrantyAvailable, Product } from "@/data/products";
 import { Price } from "@/components/ui/Price";
-import { useCart } from "@/components/cart/CartContext";
+import { copyInquiry, inquiryDefaults, inquiryText } from "@/lib/product-inquiry";
 
 interface QuickAddModalProps {
   product: Product;
   initialColorIdx?: number;
+  initialOptionIdx?: number;
+  initialWarranty?: string;
   onClose: () => void;
 }
 
 export function QuickAddModal({
   product,
   initialColorIdx = 0,
+  initialOptionIdx,
+  initialWarranty,
   onClose,
 }: QuickAddModalProps) {
-  const { addItem } = useCart();
   const sortedColors = product.colors.filter((color) => !color.disabled);
 
   const isOptionAvailable = (
@@ -27,8 +30,10 @@ export function QuickAddModal({
     colorName: string
   ) => !opt.availableColors || opt.availableColors.includes(colorName);
 
+  const defaults = inquiryDefaults(product, initialColorIdx);
   const [colorIdx, setColorIdx] = useState(initialColorIdx);
   const [optionIdx, setOptionIdx] = useState(() => {
+    if (initialOptionIdx !== undefined) return initialOptionIdx;
     const initColor = sortedColors[initialColorIdx] || sortedColors[0];
     if (!product.options || !initColor) return 0;
     const validIdx = product.options.findIndex((o) =>
@@ -37,7 +42,7 @@ export function QuickAddModal({
     return validIdx !== -1 ? validIdx : 0;
   });
   const [selectedWarranty, setSelectedWarranty] = useState(
-    () => getWarrantyOptions(product)[0]?.label ?? "3 Tháng"
+    () => initialWarranty ?? defaults.warranty
   );
 
   useEffect(() => {
@@ -73,19 +78,11 @@ export function QuickAddModal({
     }
 
     const nextOptionLabel = product.options?.[nextOptionIdx]?.label;
-    if (
-      !warrantyOptions.some(
-        (warranty) =>
-          warranty.label === selectedWarranty &&
-          isWarrantyAvailable(warranty, nextColor.name, nextOptionLabel)
-      )
-    ) {
-      setSelectedWarranty(
-        warrantyOptions.find((warranty) =>
-          isWarrantyAvailable(warranty, nextColor.name, nextOptionLabel)
-        )?.label ?? "3 Tháng"
-      );
-    }
+    const nextWarranty = warrantyOptions.find(w =>
+      w.label === selectedWarranty && isWarrantyAvailable(w, nextColor.name, nextOptionLabel)
+    )?.label ?? warrantyOptions.find(w => isWarrantyAvailable(w, nextColor.name, nextOptionLabel))?.label ?? "";
+    setSelectedWarranty(nextWarranty);
+    copySelection(idx, nextOptionIdx, nextWarranty);
   };
 
   const handleSelectOption = (idx: number) => {
@@ -93,35 +90,54 @@ export function QuickAddModal({
     if (!option || !isOptionAvailable(option, activeColor.name)) return;
 
     setOptionIdx(idx);
-    if (
-      !warrantyOptions.some(
-        (warranty) =>
-          warranty.label === selectedWarranty &&
-          isWarrantyAvailable(warranty, activeColor.name, option.label)
-      )
-    ) {
-      setSelectedWarranty(
-        warrantyOptions.find((warranty) =>
-          isWarrantyAvailable(warranty, activeColor.name, option.label)
-        )?.label ?? "3 Tháng"
-      );
-    }
+    const nextWarranty = warrantyOptions.find(w =>
+      w.label === selectedWarranty && isWarrantyAvailable(w, activeColor.name, option.label)
+    )?.label ?? warrantyOptions.find(w => isWarrantyAvailable(w, activeColor.name, option.label))?.label ?? "";
+    setSelectedWarranty(nextWarranty);
+    copySelection(colorIdx, idx, nextWarranty);
   };
 
-  const handleConfirmAdd = () => {
-    addItem({
-      productId: activeOption ? `${product.id}-${activeOption.label}` : product.id,
-      handle: product.handle,
-      title: product.title,
-      model: product.model,
-      color: activeColor.name,
-      option: activeOption?.label,
-      warranty: selectedWarranty,
-      price: finalPrice,
-      currency: product.currency,
-      image: activeColor.image,
+  const [copyState, setCopyState] = useState<"copied" | "error" | "loading" | null>(null);
+  const message = inquiryText(product, colorIdx, optionIdx, selectedWarranty);
+
+  const initialMessage = useRef(message);
+  const copyVersion = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copySelection = (color: number, option: number, warranty: string) => {
+    const version = ++copyVersion.current;
+    const started = Date.now();
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    setCopyState("loading");
+    void copyInquiry(inquiryText(product, color, option, warranty)).then(copied => {
+      if (version !== copyVersion.current) return;
+      copyTimer.current = setTimeout(() => {
+        if (version === copyVersion.current) setCopyState(copied ? "copied" : "error");
+      }, Math.max(0, 1000 - (Date.now() - started)));
     });
-    onClose();
+  };
+  useEffect(() => {
+    let active = true;
+    const version = copyVersion.current;
+    void copyInquiry(initialMessage.current).then(copied => {
+      if (active && version === copyVersion.current) setCopyState(copied ? "copied" : "error");
+    });
+    return () => {
+      active = false;
+      ++copyVersion.current;
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  const copyForFacebook = () => {
+    copySelection(colorIdx, optionIdx, selectedWarranty);
   };
 
   const modalContent = (
@@ -133,11 +149,11 @@ export function QuickAddModal({
       />
 
       {/* Modal Card */}
-      <div className="relative z-10 w-full max-w-[575px] rounded-3xl bg-white/90 p-5 text-[#163832] shadow-2xl backdrop-blur-md animate-fade-up lg:max-w-sm">
+      <div role="dialog" aria-modal="true" aria-label="Liên hệ mua" className="relative z-10 max-h-[90dvh] overflow-y-auto w-full max-w-[575px] rounded-3xl bg-white/90 p-5 text-[#163832] shadow-2xl backdrop-blur-md animate-fade-up lg:max-w-sm">
         {/* Modal Header */}
         <div className="mb-4 flex items-center justify-between">
           <span className="text-base font-bold text-[#163832]">
-            Tuỳ Chỉnh Sản Phẩm
+            Liên Hệ Mua
           </span>
           <button
             type="button"
@@ -256,7 +272,11 @@ export function QuickAddModal({
                   key={warranty.label}
                   type="button"
                   disabled={!available}
-                  onClick={() => available && setSelectedWarranty(warranty.label)}
+                  onClick={() => {
+                    if (!available) return;
+                    setSelectedWarranty(warranty.label);
+                    copySelection(colorIdx, optionIdx, warranty.label);
+                  }}
                   className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors duration-500 ${
                     !available
                       ? "border-[#e5e5e3] bg-transparent text-[#999999] line-through cursor-not-allowed"
@@ -272,29 +292,20 @@ export function QuickAddModal({
           </div>
         </div>
 
-        {/* Confirm Button */}
         <div className="mt-5 border-t border-[#e6e1d8] pt-4">
-          <button
-            type="button"
-            onClick={handleConfirmAdd}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#4ba89b] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3b8d82] cursor-pointer"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-            >
-              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-              <path d="M3 6h18" />
-              <path d="M12 11v6" />
-              <path d="M9 14h6" />
-            </svg>
-            <span>Thêm Giỏ Hàng</span>
-          </button>
+          <a href="https://facebook.com/tvgear" target="_blank" rel="noopener noreferrer" onClick={copyForFacebook}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0866ff] py-3 text-sm font-semibold text-white hover:bg-[#0759dc]">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white"><StoreImage src="/images/facebook-logo.svg" alt="" aria-hidden="true" className="h-[17px] w-[17px]" /></span> Đặt Mua Qua Facebook
+          </a>
+          <div role="status" aria-live="polite" className="mt-2 grid items-center text-center text-xs text-[#526b66]">
+            <p className={`col-start-1 row-start-1 ${copyState === "copied" ? "" : "invisible"}`}>
+              Thông tin sản phẩm bạn chọn <strong>ĐÃ ĐƯỢC SAO CHÉP</strong>. Hãy đến trang Facebook và <strong>DÁN</strong> vào phần gửi tin nhắn.
+            </p>
+            {copyState === "loading" && <span className="col-start-1 row-start-1 flex items-center justify-center gap-2">
+              <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-[#c8d4d0] border-t-[#526b66]" /> Đang sao chép...
+            </span>}
+            {copyState === "error" && <span className="col-start-1 row-start-1">Chưa sao chép được. Hãy nhấn nút để thử lại.</span>}
+          </div>
         </div>
       </div>
     </div>

@@ -19,10 +19,10 @@ async function orders(request: NextRequest) {
   const url = process.env.GOOGLE_SHEET_WEBHOOK_URL;
   if (!url) return fail("Chưa cấu hình Google Sheets.", 503);
   try {
-    const { draft, originalId, version, bill, page, query, stage } =
+    const { draft, originalId, version, page, query, stage } =
       await request.json();
     const fields = saving
-      ? { draft, originalId, version, bill }
+      ? { draft, originalId, version }
       : { page, query, stage };
     const res = await fetch(url, {
       method: "POST",

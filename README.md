@@ -1,6 +1,6 @@
 # Seleven
 
-Xem [hướng dẫn GitHub Pages, Apps Script và CAPTCHA](SECURITY.md) để triển khai. Dùng `npm run build:pages` cho website tĩnh.
+Xem [hướng dẫn GitHub Pages và Apps Script](SECURITY.md) để triển khai. Dùng `npm run build:pages` cho website tĩnh.
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
@@ -39,26 +39,20 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-## Nhận đơn hàng trong Google Sheets
+## Sản phẩm và đơn hàng trong Google Sheets
 
-1. Dùng file Seleven gốc với quyền truy cập Hạn chế cho nhân viên xử lý đơn. Website đọc riêng tab Product từ doGet của cùng Apps Script, không đọc CSV trực tiếp của spreadsheet; Order không có endpoint đọc công khai.
-2. Nếu cần tạo tab Order lần đầu, dùng riêng `scripts/google-sheets-orders.gs` với Script Property `ORDER_SPREADSHEET_ID` rồi chạy `setupOrderSheet`. Bỏ qua khi đã có tab Order.
-3. Làm theo [hướng dẫn tạo mã Apps Script](SECURITY.md#google-apps-script). Dùng cùng giá trị cho `ORDER_WEBHOOK_SECRET` trong Script Properties và `GOOGLE_SHEET_WEBHOOK_SECRET` trên máy chủ.
-4. Triển khai phiên bản Web App chạy dưới tài khoản có quyền chỉnh spreadsheet và cho phép máy chủ checkout gọi endpoint. Điền URL triển khai vào `GOOGLE_SHEET_WEBHOOK_URL` và cùng secret vào `GOOGLE_SHEET_WEBHOOK_SECRET` ở môi trường máy chủ.
-5. Checkout chỉ báo thành công sau khi webhook xác nhận ghi dòng đơn hàng cùng ID.
+Website hiển thị sản phẩm từ tab Product. Khách chọn Liên Hệ Mua để sao chép thông tin và gửi qua Facebook. Website không tạo đơn hàng cho khách.
 
-Mỗi đơn là một dòng. Phí ship và tổng thanh toán xuất hiện một lần sau danh sách sản phẩm. Thông tin khách hàng gồm tên, số điện thoại và địa chỉ ghép theo thứ tự địa chỉ, phường/xã, tỉnh/thành phố.
+Triển khai Apps Script từ `npm run build:gas` theo hướng dẫn trong SECURITY.md. Cấu hình `GOOGLE_SHEET_WEBHOOK_URL` và `GOOGLE_SHEET_WEBHOOK_SECRET` trên máy chủ. Admin tạo, sửa và xóa đơn tại `/shop/don-hang`; thông tin khách hàng được lưu trong tab Order.
 
 ## Tra cứu đơn hàng
 
-- `/order` chuyển hướng tới `/search/order`. Tra cứu mã ở `/search/order=MÃ`, tra cứu số điện thoại tại `/search/phone=SĐT`. Danh sách SĐT chỉ trả về mã đơn, không yêu cầu OTP hoặc mã đã biết. Khi chưa có quyền truy cập từ checkout, tra cứu chi tiết ẩn dữ liệu cá nhân (tên, SĐT, email, địa chỉ, ghi chú) và không cấp token. Sau checkout, URL là `/checkout=MÃ`; giữ giao diện xác nhận. Đường dẫn cũ `/order/[orderId]` chuyển đến trang search mới. Nút copy chỉ sao chép mã đơn.
-- Apps Script lưu bản chụp đơn trong ghi chú của năm ô Order hiện có; không thêm cột và không mở quyền công khai. Các đơn cũ được đọc lại từ năm cột, ảnh lấy từ Product khi tìm thấy. Xem phần tích hợp trong `scripts/google-sheets-order-receipt.gs`.
-- API tra cứu không công khai dữ liệu bằng mã đơn riêng lẻ, kiểm tra mã truy cập server hoặc SĐT; chỉ mã truy cập server cấp quyền xem thông tin cá nhân và không cache phản hồi riêng tư.
+`/order` chuyển tới `/search/phone`. Khách nhập số điện thoại để xem danh sách mã đơn, sau đó chọn mã để mở chi tiết. Mã đơn được sinh ngẫu nhiên trên máy chủ khi admin lưu đơn mới.
 
 ## Quản lý đơn hàng
 
 - `/phone` chuyển hướng tới `/search/phone`.
-- `/shop/don-hang` đọc dữ liệu Order mới nhất, có tìm kiếm và mở chi tiết. Đăng nhập một lần ở /auth bằng mã Gmail 6 số, hết hạn sau 5 phút; cookie HttpOnly hết hạn sau 8 giờ. Không sử dụng mã PIN theo giờ phía trình duyệt.
+- `/shop/don-hang` đọc dữ liệu Order mới nhất, có tìm kiếm và mở chi tiết. Đăng nhập ở /auth bằng mã Google Authenticator 6 số. Phiên Next.js dùng cookie HttpOnly hết hạn sau 8 giờ.
 - Endpoint Apps Script `listShopOrders` chỉ trả dữ liệu sau khi kiểm tra secret; không thay đổi dữ liệu Order.
 
-- Mã xác thực và thông báo đơn hàng gửi qua MailApp đến hộp thư quản lý đã chọn; hạn mức tài khoản Gmail cá nhân 100 người nhận/ngày. Đơn vẫn ghi thành công ngay cả khi gửi thông báo lỗi.
+- Xem SECURITY.md để thiết lập Google Authenticator.

@@ -4,15 +4,6 @@ import { createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import { RefreshCw } from "lucide-react";
 
-import type { Feedback } from "@/components/FeedbackForm";
-
-export type FeedbackList = {
-  items: Omit<Feedback, "images">[];
-  total: number;
-  page: number;
-};
-export const feedbackPages = new Map<number, FeedbackList>();
-
 export const SyncTarget = createContext<HTMLDivElement | null>(null);
 
 export function ShopSync({ busy, sync }: { busy: boolean; sync: () => void }) {

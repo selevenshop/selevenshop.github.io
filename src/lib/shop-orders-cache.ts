@@ -4,7 +4,6 @@ import type { OrderReceipt } from "./order-receipt";
 export type ShopOrder = {
   orderId: string;
   version?: string;
-  billUrl?: string;
   row: string[];
   receipt: OrderReceipt | null;
 };

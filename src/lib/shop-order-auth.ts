@@ -1,9 +1,7 @@
 import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 
 export const SHOP_ORDER_COOKIE = "seleven_shop_session";
-export const SHOP_OTP_COOKIE = "seleven_shop_otp";
 export const SHOP_ORDER_TTL = 8 * 60 * 60;
-export const SHOP_OTP_TTL = 5 * 60;
 
 function signature(expires: string) {
   const secret = process.env.SHOP_SESSION_SECRET;
@@ -32,23 +30,4 @@ export function validShopSession(token: unknown, now = Date.now()) {
     Number(expires) <= Math.floor(now / 1000) + SHOP_ORDER_TTL &&
     timingSafeEqual(Buffer.from(sig), Buffer.from(expected)),
   );
-}
-
-export function readShopChallenge(cookie: unknown, now = Date.now()) {
-  if (
-    typeof cookie !== "string" ||
-    !/^[a-f0-9]{32}\.\d{10}\.[\w-]{43}$/.test(cookie)
-  )
-    return null;
-  const [challengeId, expiry, proof] = cookie.split(".");
-  const key = process.env.SHOP_SESSION_SECRET;
-  if (!key || key.length < 32) return null;
-  const expected = createHmac("sha256", key)
-    .update("device:otp:" + challengeId + "." + expiry)
-    .digest("base64url");
-  if (!timingSafeEqual(Buffer.from(proof), Buffer.from(expected))) return null;
-  const expiresAt = Number(expiry) * 1000;
-  return expiresAt > now && expiresAt <= now + SHOP_OTP_TTL * 1000
-    ? { challengeId, expiresAt }
-    : null;
 }

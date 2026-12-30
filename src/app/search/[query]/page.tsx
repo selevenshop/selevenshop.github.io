@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { OrderLookupView } from "@/components/order/OrderLookupView";
 import { isOrderId, isOrderPhone } from "@/lib/order-search";
 
@@ -13,7 +13,8 @@ export default async function SearchQueryPage({ params }: { params: Promise<{ qu
   const raw = (await params).query;
   let query: string;
   try { query = decodeURIComponent(raw); } catch { notFound(); }
-  if (query === "order" || query === "phone") return <OrderLookupView key={query} mode={query} />;
+  if (query === "order") redirect("/search/phone");
+  if (query === "phone") return <OrderLookupView mode="phone" />;
   if (query.startsWith("order=")) {
     const value = query.slice(6);
     if (!isOrderId(value)) notFound();

@@ -1,13 +1,5 @@
-import { createHmac } from "node:crypto";
 import { validShopSession } from "./shop-order-auth";
 
-export function deviceProof(id: string) {
-  const key = process.env.SHOP_SESSION_SECRET;
-  if (!key || key.length < 32) throw Error("Device key missing");
-  return createHmac("sha256", key)
-    .update("device:" + id)
-    .digest("base64url");
-}
 export async function sessionAction(action: string, token?: string) {
   const url = process.env.GOOGLE_SHEET_WEBHOOK_URL,
     secret = process.env.GOOGLE_SHEET_WEBHOOK_SECRET;

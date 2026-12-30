@@ -1,4 +1,4 @@
-import type { OrderPayload, OrderItemPayload } from "./order-submission";
+import type { OrderPayload, OrderItemPayload } from "./order-types";
 import { isOrderId, isOrderPhone } from "./order-search.ts";
 
 export const stages = [
@@ -26,21 +26,16 @@ export type OrderDraft = Pick<
   stage: Stage;
   paymentMethod: Payment;
   paidAmount: number;
-  billUrl: string;
 };
 
 export const itemsTotal = (items: OrderItemPayload[]) =>
   items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-export const validBill = (url: string) =>
-  /^https:\/\/drive\.google\.com\/(?:file\/d\/[\w-]+(?:\/view)?|open\?id=[\w-]+)(?:[?&][\w=&%-]+)?$/.test(
-    url,
-  );
 const money = (n: number) =>
   Number.isSafeInteger(n) && n >= 0 && n <= 999999999999;
 const text = (s: string, max: number) =>
   typeof s === "string" && s.length <= max && !/[\r\n]/.test(s);
 export function draftError(d: OrderDraft) {
-  if (!d || !isOrderId(d.orderId))
+  if (!d || (d.orderId && !isOrderId(d.orderId)))
     return "ID gồm 4 cặp chữ và số, ví dụ A1B2C3D4.";
   if (!stages.includes(d.stage)) return "Trạng thái không hợp lệ.";
   if (
@@ -92,12 +87,6 @@ export function draftError(d: OrderDraft) {
     (!d.paidAmount || d.paidAmount === total)
   )
     return "Số tiền trả trước phải lớn hơn 0 và nhỏ hơn tổng thanh toán.";
-  if (
-    typeof d.billUrl !== "string" ||
-    d.billUrl.length > 500 ||
-    (d.billUrl && !validBill(d.billUrl))
-  )
-    return "Dùng đường dẫn ảnh Google Drive hợp lệ.";
   return "";
 }
 export function snapshotOrder(d: OrderDraft, createdAt: string): OrderPayload {
@@ -142,6 +131,5 @@ export function snapshotOrder(d: OrderDraft, createdAt: string): OrderPayload {
     paymentMethod: d.paymentMethod,
     paidAmount: d.paidAmount,
     stage: d.stage,
-    receiptSelected: !!d.billUrl,
   };
 }

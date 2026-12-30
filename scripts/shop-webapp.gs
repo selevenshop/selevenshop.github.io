@@ -29,10 +29,8 @@ function doPost(e) {
 
   try {
     const length=e.postData.contents.length;
-    if(length>1360000)return jsonOutput({ok:false,message:"Ảnh bill quá lớn."});
+    if(length>160000)return jsonOutput({ok:false});
     const request = JSON.parse(e.postData.contents || "{}");
-    const bill=request.pagesAction==="order"?request.order?.bill:request.bill;
-    if (request.pagesAction && !["createFeedback","editFeedback"].includes(request.pagesAction) && length>160000 && (!["order","saveOrder"].includes(request.pagesAction) || typeof bill!=="string" || length-bill.length>160000))return jsonOutput({ok:false});
     const postSecret = PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
     if (!postSecret || (!request.pagesAction && request.secret !== postSecret)) return jsonOutput({ok:false});
     // Public catalog reads never mutate orders, sessions or rate counters.
@@ -54,10 +52,8 @@ function handleShopRequest_(ss,request,postSecret){
     if (request.action === "getOrderReceipt") return lookupOrderReceipt(ss, request);
     if (request.action === "listOrderIdsByPhone") return listOrderIdsByPhone(ss, request);
     if (request.action === "listShopOrders") return listShopOrders(ss, request);
-    if (request.action === "requestShopOtp") return requestShopOtp(request);
-    if (request.action === "verifyShopOtp") return verifyShopOtp(request);
     if (request.action === "formatOrderHeader") return formatOrderHeader(ss, request);
-    if (Array.isArray(request.row)) {
+    if (request.action === "saveOrder" && Array.isArray(request.row)) {
       const expected = PropertiesService.getScriptProperties().getProperty("ORDER_WEBHOOK_SECRET");
       const row = request.row;
       if (!expected || expected !== request.secret || row.length !== 5 ||
@@ -157,7 +153,7 @@ function handleShopRequest_(ss,request,postSecret){
 
 }
 
-// Called only after checkout validation or authenticated admin dispatch, under the script lock.
+// Called after authenticated admin dispatch, under the script lock.
 function storeOrder_(sheet,request) {
   const {row,receipt}=request, id=row[0];
   const admin=request.action==="saveOrder";
@@ -184,21 +180,12 @@ function storeOrder_(sheet,request) {
       return conflict("Đơn đã thay đổi. Hãy đóng và tải lại trước khi sửa.");
     }
     receipt.order.createdAt=old?.order?.createdAt || "";
-    receipt.receiptSelected=receipt.order.receiptSelected=!!(request.billUrl||old?.receiptSelected);
     previous={values:range.getRichTextValues(),notes:[notes]};
   }
-  receipt.admin={version:Utilities.getUuid(),billUrl:admin ? request.billUrl || "" : ""};
+  receipt.admin={version:Utilities.getUuid()};
   if(JSON.stringify(receipt).length>149800)return jsonOutput({ok:false,status:400,message:"Đơn hàng quá dài."});
   const target=sheet.getRange(index,1,1,5);
   const values=row.map(value=>SpreadsheetApp.newRichTextValue().setText(value).build());
-  let upload;
-  if(request.bill){
-    try{
-      upload=saveOrderBill_(id,request.bill);
-      receipt.admin.billUrl="https://drive.google.com/file/d/"+upload.id+"/view";
-      receipt.receiptSelected=receipt.order.receiptSelected=true;
-    }catch(error){return jsonOutput({ok:false,status:422,message:"Không thể lưu bill lên Drive. Vui lòng thử lại."})}
-  }
   try{
     if(originalId && originalId!==id)props.setProperty("retired:"+originalId,"1");
     target.setRichTextValues([values]).setWrap(true).setVerticalAlignment("top");
@@ -208,56 +195,7 @@ function storeOrder_(sheet,request) {
     if(previous)target.setRichTextValues(previous.values).setNotes(previous.notes);
     else {target.clearContent();target.clearNote();}
     SpreadsheetApp.flush();
-    if(upload)Drive.Files.update({trashed:true},upload.id,null,{fields:"id"});
     throw error;
   }
-  if(!admin)sendShopOrderNotification(row);
   return jsonOutput({ok:true,orderId:id});
-}
-
-// Advanced Drive v3 uses drive.file. No public sharing permissions are added.
-function saveOrderBill_(orderId, encoded) {
-  if(typeof encoded!=="string" || encoded.length>1200000 || !encoded.startsWith("/9j/"))throw Error("Invalid bill");
-  const bytes=Utilities.base64Decode(encoded);
-  if(bytes.length<100 || (bytes[bytes.length-2]&255)!==255 || (bytes[bytes.length-1]&255)!==217)throw Error("Invalid JPEG");
-  const folder=shopFolders_().bill;
-  const name=orderId+"-"+Date.now()+".jpg";
-  return Drive.Files.create({name,parents:[folder]},Utilities.newBlob(bytes,"image/jpeg",name),{fields:"id"});
-}
-
-// Run once from the editor, or let the first upload initialize both folders.
-function setupShopFolders() {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try { shopFolders_(); } finally { lock.releaseLock(); }
-}
-
-function shopFolders_() {
-  const props = PropertiesService.getScriptProperties();
-  function folder(key, name, parent) {
-    const existing = props.getProperty(key);
-    if (existing) return existing;
-    const meta = {name, mimeType:"application/vnd.google-apps.folder"};
-    if (parent) meta.parents = [parent];
-    const id = Drive.Files.create(meta,null,{fields:"id"}).id;
-    props.setProperty(key,id);
-    return id;
-  }
-  const root = folder("SELEVEN_SHOP_FOLDER","Seleven Shop");
-  const legacy = props.getProperty("SELEVEN_BILL_FOLDER");
-  if (legacy && !props.getProperty("SELEVEN_NESTED_BILL")) {
-    const info = Drive.Files.get(legacy,{fields:"name,parents,trashed,mimeType"});
-    if (info.trashed || info.mimeType !== "application/vnd.google-apps.folder" ||
-        !["Seleven • Bill đơn hàng","Bill"].includes(info.name)) throw Error("Check bill folder");
-    const options = {fields:"id"};
-    if (!info.parents?.includes(root)) {
-      options.addParents = root;
-      if (info.parents?.length) options.removeParents = info.parents.join(",");
-    }
-    Drive.Files.update({name:"Bill"},legacy,null,options);
-  }
-  const bill = folder("SELEVEN_BILL_FOLDER","Bill",root);
-  props.setProperty("SELEVEN_NESTED_BILL","1");
-  const feedback = folder("SELEVEN_FEEDBACK_FOLDER","Feedback",root);
-  return {bill,feedback};
 }

@@ -3,13 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ShoppingBag, ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 import { BlurReplace } from "@/components/ui/BlurReplace";
 import { NAV_ITEMS } from "@/data/site";
 import { GEAR_CATE } from "@/data/collections";
 import { GearGlyph } from "@/components/ui/GearGlyph";
 import { SelevenLogo } from "@/components/ui/SelevenLogo";
-import { useCart } from "@/components/cart/CartContext";
 
 function getCategoryPath(handle: string) {
   if (handle === "mouse") return "chuot";
@@ -53,7 +52,6 @@ function GearMenuItem({
 export function Header({ compact = false }: { compact?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { totalItems, openCart } = useCart();
   const [casesDropdownOpen, setCasesDropdownOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -158,7 +156,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
           {!compact && (
             <div className="flex items-center gap-1">
               <Link
-                href="/search/order"
+                href="/search/phone"
                 aria-label="Tra Cứu Đơn Hàng"
                 title="Tra Cứu Đơn Hàng"
                 className="flex items-center justify-center rounded-full p-2 text-[#163832] transition-colors hover:bg-black/5"
@@ -196,16 +194,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
                 </svg>
               </Link>
 
-              <button
-                onClick={openCart}
-                aria-label="Open cart"
-                className="relative flex cursor-pointer items-center justify-center rounded-full p-2 text-[#163832] transition-colors hover:bg-black/5"
-              >
-                <ShoppingBag className="h-[22px] w-[22px]" />
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#163832] px-1 text-[10px] font-bold text-white">
-                  {totalItems}
-                </span>
-              </button>
+
             </div>
           )}
         </div>

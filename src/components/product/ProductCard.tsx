@@ -2,9 +2,11 @@
 
 import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import React, { useState } from "react";
+import { MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { Product } from "@/data/products";
 import { Price } from "@/components/ui/Price";
+import { copyInquiry, inquiryDefaults, inquiryText } from "@/lib/product-inquiry";
 import { QuickAddModal } from "@/components/product/QuickAddModal";
 
 interface ProductCardProps {
@@ -23,6 +25,8 @@ export function ProductCard({ product, priority }: ProductCardProps) {
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    const selection = inquiryDefaults(product, selectedColorIdx);
+    void copyInquiry(inquiryText(product, selection.colorIndex, selection.optionIndex, selection.warranty));
     setQuickAddOpen(true);
   };
 
@@ -74,27 +78,12 @@ export function ProductCard({ product, priority }: ProductCardProps) {
 
         <button
           onClick={handleQuickAdd}
-            aria-label="Thêm Giỏ Hàng"
-            title="Thêm Giỏ Hàng"
+            aria-label="Liên Hệ Mua"
+            title="Liên Hệ Mua"
             className="absolute bottom-2 right-2 flex h-8 w-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#4ba89b] p-0 text-xs font-bold text-white transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-[#3b8d82] md:bottom-3 md:right-3 md:h-9 md:w-9 lg:h-auto lg:w-auto lg:translate-y-3 lg:px-4 lg:py-3 lg:opacity-0 lg:group-hover:translate-y-0 lg:group-hover:opacity-100"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-3.5 w-3.5"
-            >
-              {/* Exact Lucide ShoppingBag outline */}
-              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
-              <path d="M3 6h18" />
-              {/* Plus sign inside the bag */}
-              <path d="M12 11v6" />
-              <path d="M9 14h6" />
-            </svg>
-            <span className="hidden lg:inline">Thêm Giỏ Hàng</span>
+            <MessageCircle className="h-4 w-4" />
+            <span className="hidden lg:inline">Liên Hệ Mua</span>
         </button>
 
         {/* Minimalist playful specs stacked at bottom-left of image */}

@@ -1,101 +1,46 @@
+import { orderGrantPhone } from "@/lib/order-grant";
 import { guard } from "@/lib/request-limit";
 import { NextRequest, NextResponse } from "next/server";
-import {
-  grantReceiptAccess,
-  orderAccessToken,
-  receiptCookieName,
-  validOrderAccessToken,
-} from "@/lib/order-access";
 import { isOrderId, type OrderReceipt } from "@/lib/order-receipt";
-import { legacyOrderReceipt } from "@/lib/legacy-order-receipt";
+import { legacyOrderReceipt, rawLegacyReceipt } from "@/lib/legacy-order-receipt";
 import { getProductsFromSheet } from "@/lib/product-catalog";
 
-const blocked = () =>
-  NextResponse.json(
-    { ok: false, message: "Không tìm thấy đơn hàng." },
-    { status: 403, headers: { "Cache-Control": "private, no-store" } },
-  );
+const headers = { "Cache-Control": "private, no-store" };
+const blocked = () => NextResponse.json(
+  { ok: false, message: "Không tìm thấy đơn hàng." }, { status: 403, headers },
+);
 
 export async function POST(request: NextRequest) {
-  const blockedRequest = guard(request, "order/lookup", 30);
-  if (blockedRequest) return blockedRequest;
+  const limited = guard(request, "order/lookup", 30);
+  if (limited) return limited;
   const secret = process.env.GOOGLE_SHEET_WEBHOOK_SECRET;
-  const webhookUrl = process.env.GOOGLE_SHEET_WEBHOOK_URL;
-  const accessKey = process.env.ORDER_ACCESS_SECRET;
-  if (!accessKey || accessKey.length < 32 || !webhookUrl || !secret)
-    return blocked();
+  const url = process.env.GOOGLE_SHEET_WEBHOOK_URL;
+  if (!secret || !url) return blocked();
   try {
-    const body = await request.json();
-    if (!isOrderId(body.orderId)) return blocked();
-    const orderId = body.orderId;
-    const authorized =
-      body.forcePhone !== true &&
-      (validOrderAccessToken(orderId, accessKey, body.accessToken) ||
-        validOrderAccessToken(
-          orderId,
-          accessKey,
-          request.cookies.get(receiptCookieName(orderId))?.value,
-        ));
-    const upstream = await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "getOrderReceipt",
-        orderId,
-        secret,
-        authorized: true,
-      }),
+    const { orderId } = await request.json();
+    const grant = request.cookies.get("seleven_order_grant")?.value;
+    const phone = orderGrantPhone(grant, secret);
+    if (!phone) return blocked();
+    if (!isOrderId(orderId)) return blocked();
+    const upstream = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "getOrderReceipt", orderId, secret, grant, authorized: true }),
       cache: "no-store",
     });
     const result = await upstream.json();
     if (!upstream.ok || result?.ok !== true) return blocked();
-    let receipt: OrderReceipt | null =
-      result.receipt?.orderId === orderId &&
-      Array.isArray(result.receipt.products)
-        ? result.receipt
-        : null;
-    if (!receipt)
-      receipt = legacyOrderReceipt(
-        result.row,
-        await getProductsFromSheet({ includeHidden: true }),
-      );
-    if (!receipt || receipt.orderId !== orderId) return blocked();
-    if (!authorized) {
-      // A public code match never grants access to PII or receipt tokens.
-      const safeReceipt: OrderReceipt = {
-        orderId,
-        redacted: true,
-        order: {
-          createdAt: "",
-          customerName: "",
-          email: "",
-          phone: "",
-          country: "",
-          address: "",
-          items: receipt.order.items,
-          totalAmount: receipt.order.totalAmount,
-          shippingFee: receipt.order.shippingFee,
-          currency: receipt.order.currency,
-          paymentMethod: receipt.order.paymentMethod,
-          paidAmount: receipt.order.paidAmount,
-          stage: receipt.order.stage,
-        },
-        products: receipt.products,
-        receiptSelected: receipt.receiptSelected,
-      };
-      return NextResponse.json(
-        { ok: true, receipt: safeReceipt },
-        { headers: { "Cache-Control": "private, no-store" } },
-      );
+    // Verify ownership locally as well, including older Apps Script deployments.
+    const storedPhone = String(result.row?.[3] ?? "").split(/\r?\n/)[1]?.replace(/\D/g, "") || result.receipt?.order?.phone;
+    if (storedPhone !== phone) return blocked();
+    let receipt: OrderReceipt | null = result.receipt?.orderId === orderId
+      ? result.receipt : null;
+    if (!receipt && Array.isArray(result.row)) {
+      try {
+        receipt = legacyOrderReceipt(result.row, await getProductsFromSheet({ includeHidden: true }));
+      } catch {}
+      receipt ??= rawLegacyReceipt(result.row);
     }
-    const accessToken = orderAccessToken(orderId, accessKey);
-    return grantReceiptAccess(
-      NextResponse.json({ ok: true, receipt, accessToken }),
-      orderId,
-      accessToken,
-      request,
-    );
-  } catch {
-    return blocked();
-  }
+    if (!receipt || receipt.orderId !== orderId) return blocked();
+    return NextResponse.json({ ok: true, receipt }, { headers });
+  } catch { return blocked(); }
 }

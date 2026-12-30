@@ -3,7 +3,6 @@ import { AuthSkeleton, ShopSkeleton } from "@/components/shop/ShopSkeleton";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { usePathname } from "./navigation";
-import { CartProvider } from "@/components/cart/CartContext";
 import { LayoutShell } from "@/components/layout/LayoutShell";
 import { HomeView } from "@/components/views/HomeView";
 import { useProducts } from "@/hooks/useProducts";
@@ -12,11 +11,6 @@ import About from "@/app/seleven-shop/page";
 import Policy from "@/app/chinh-sach/[slug]/page";
 import Support from "@/app/ho-tro/[slug]/page";
 import NotFound from "@/app/not-found";
-const CheckoutView = React.lazy(() =>
-  import("@/components/views/CheckoutView").then((m) => ({
-    default: m.CheckoutView,
-  })),
-);
 const ProductDetailView = React.lazy(() =>
   import("@/components/product/ProductDetailView").then((m) => ({
     default: m.ProductDetailView,
@@ -25,11 +19,6 @@ const ProductDetailView = React.lazy(() =>
 const OrderLookupView = React.lazy(() =>
   import("@/components/order/OrderLookupView").then((m) => ({
     default: m.OrderLookupView,
-  })),
-);
-const OrderConfirmationView = React.lazy(() =>
-  import("@/components/order/OrderConfirmationView").then((m) => ({
-    default: m.OrderConfirmationView,
   })),
 );
 const Auth = React.lazy(() => import("@/app/auth/page"));
@@ -44,7 +33,6 @@ const DonHangView = React.lazy(() =>
     default: m.DonHangView,
   })),
 );
-const Feedback = React.lazy(() => import("@/app/shop/gop-y/page"));
 const Revenue = React.lazy(() => import("@/app/shop/doanh-thu/page"));
 function Detail({ handle }) {
   const { products, isFetching } = useProducts();
@@ -77,13 +65,12 @@ function Info({ render, slug }) {
 function route(path) {
   const [a, b, c, d] = path.slice(1).split("/");
   if (a === "auth") return <Auth />;
-  if (a === "shop")
+  if (a === "shop") {
+    if (b && !["san-pham", "don-hang", "doanh-thu"].includes(b)) return <NotFound />;
     return (
       <Shop>
         {b === "san-pham" ? (
           <SanPhamView initialCategorySlug={c} initialBrandSlug={d} />
-        ) : b === "gop-y" || b === "feedback" ? (
-          <Feedback />
         ) : b === "doanh-thu" ? (
           <Revenue />
         ) : (
@@ -92,9 +79,7 @@ function route(path) {
         )}
       </Shop>
     );
-  if (a === "checkout") return <CheckoutView />;
-  if (a.startsWith("checkout=") && isOrderId(a.slice(9)))
-    return <OrderConfirmationView orderId={a.slice(9)} />;
+  }
   if (["order", "search", "phone"].includes(a)) {
     const query = b || "";
     const phoneMode =
@@ -125,7 +110,6 @@ function route(path) {
 function Root() {
   const path = usePathname();
   return (
-    <CartProvider>
       <LayoutShell>
         <React.Suspense
           key={path === "/shop" || path.startsWith("/shop/") ? "/shop" : path}
@@ -144,7 +128,6 @@ function Root() {
           {route(path)}
         </React.Suspense>
       </LayoutShell>
-    </CartProvider>
   );
 }
 createRoot(document.getElementById("root")).render(<Root />);

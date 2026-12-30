@@ -1,6 +1,6 @@
-import type { CartItem } from "@/components/cart/CartContext";
+import type { ReceiptProduct } from "@/lib/order-types";
 import type { OrderReceipt } from "@/lib/order-receipt";
-import type { OrderPayload } from "@/lib/order-submission";
+import type { OrderPayload } from "@/lib/order-types";
 import type { Product } from "@/data/products";
 
 const moneyValue = (value: string) => Number(value.replace(/[^0-9]/g, ""));
@@ -21,7 +21,7 @@ export function legacyOrderReceipt(row: string[], catalog: Product[]): OrderRece
   const cutoff = productLines.lastIndexOf(shippingLine);
   const blocks = productLines.slice(0, cutoff).join("\n").trim().split(/\n\s*\n/);
   const items: OrderPayload["items"] = [];
-  const products: CartItem[] = [];
+  const products: ReceiptProduct[] = [];
   for (const block of blocks) {
     const parts = lines(block).filter(Boolean);
     const priceLine = parts.pop();
@@ -48,5 +48,16 @@ export function legacyOrderReceipt(row: string[], catalog: Product[]): OrderRece
     note, items, shippingFee, totalAmount, currency: "VND",
     paymentMethod: paymentCell.startsWith("COD") ? "COD" : "Chuyển Khoản",
   };
-  return { orderId, order, products, receiptSelected: false };
+  return { orderId, order, products };
+}
+
+// Preserve older sheet rows whose formatting predates the structured receipt.
+export function rawLegacyReceipt(row: string[]): OrderReceipt | null {
+  if (!Array.isArray(row) || row.length < 5 || !row.every(v => typeof v === "string")) return null;
+  return {
+    orderId: row[0], legacyRow: row,
+    order: { createdAt: "", customerName: "", email: "", phone: "", country: "",
+      address: "", items: [], totalAmount: 0, shippingFee: 0, currency: "VND" },
+    products: [],
+  };
 }

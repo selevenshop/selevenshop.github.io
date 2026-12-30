@@ -17,6 +17,10 @@ if (!/^(\/[\w.-]+)?$/.test(base)) throw Error("Invalid Pages base path");
 const api = process.env.PAGES_API || process.env.GOOGLE_SHEET_WEBHOOK_URL;
 if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(api || ""))
   throw Error("Set PAGES_API to the public Google Apps Script /exec URL");
+// Remove pages retired from the storefront on previous builds.
+for (const folder of ["checkout", "shop/feedback", "shop/gop-y", "ho-tro/gop-y"]) {
+  rmSync(resolve("out", folder), { recursive: true, force: true });
+}
 // Prevent stale chunks and original PNGs from being uploaded on repeated builds.
 for (const folder of ["chunks", "images/products", "catalog"]) {
   rmSync(resolve("out", folder), {recursive: true, force: true});
@@ -129,12 +133,8 @@ for (const page of [
   "shop/don-hang/dang-van-chuyen",
   "shop/don-hang/da-giao",
   "shop/don-hang/da-tat-toan",
-  "shop/feedback",
-  "shop/gop-y",
-  "ho-tro/gop-y",
   "shop/san-pham",
   "shop/doanh-thu",
-  "checkout",
   "search",
   "search/order",
   "search/phone",
