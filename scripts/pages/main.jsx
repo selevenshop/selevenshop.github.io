@@ -28,6 +28,11 @@ const SanPhamView = React.lazy(() =>
     default: m.SanPhamView,
   })),
 );
+const OrderHeader = React.lazy(() =>
+  import("@/components/shop/OrderHeader").then((m) => ({
+    default: m.OrderHeader,
+  })),
+);
 const DonHangView = React.lazy(() =>
   import("@/components/shop/DonHangView").then((m) => ({
     default: m.DonHangView,
@@ -75,7 +80,9 @@ function route(path) {
           <Revenue />
         ) : (
           c && !stageFromSlug(c) ? <NotFound /> :
-          <DonHangView key={c} stage={stageFromSlug(c)} />
+          <OrderHeader>
+            <DonHangView key={c} stage={stageFromSlug(c)} />
+          </OrderHeader>
         )}
       </Shop>
     );

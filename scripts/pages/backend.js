@@ -89,7 +89,7 @@ export function dispatch(ss, body, secret, write, csv) {
   const catalog = (hidden = false) => parseCatalog(csv(), hidden);
   const action = body.pagesAction;
   if (action === "authStatus") {
-    return { ok: true, authVersion: "totp-v1", configured: !!totpKeyBytes_(PropertiesService.getScriptProperties().getProperty("SHOP_TOTP_SECRET")) };
+    return { ok: true, authVersion: "totp-v1", shippingSupportVersion: 1, configured: !!totpKeyBytes_(PropertiesService.getScriptProperties().getProperty("SHOP_TOTP_SECRET")) };
   }
   if (action === "login") {
     const sessionId = body.sessionId || nonce();
@@ -143,8 +143,7 @@ export function dispatch(ss, body, secret, write, csv) {
     const matches =
       sheet &&
       sheet.getLastRow() > 1 &&
-      sheet
-        .getRange(2, 1, sheet.getLastRow() - 1, 1)
+      orderIdRange_(sheet)
         .createTextFinder(id)
         .matchEntireCell(true)
         .matchCase(true)
@@ -152,8 +151,7 @@ export function dispatch(ss, body, secret, write, csv) {
     if (!matches || matches.length !== 1)
       return fail("Không xác định được đơn hàng.", 409);
     const row = matches[0].getRow();
-    const saved = sheet
-      .getRange(row, 1, 1, 5)
+    const saved = orderRawRange_(sheet,row)
       .getNotes()[0]
       .filter((s) => s.startsWith(RECEIPT_NOTE_PREFIX))
       .map((s) => s.slice(RECEIPT_NOTE_PREFIX.length))
@@ -180,7 +178,7 @@ export function dispatch(ss, body, secret, write, csv) {
       if (invalid) return fail(invalid);
       const record = orderRecord(id, snapshotOrder(draft, new Date().toISOString()));
       if (!record) return fail("Đơn hàng quá dài hoặc không hợp lệ.");
-      const result = read(write({ ...record, secret, action: "saveOrder", originalId, version }));
+      const result = read(write({ ...record, secret, action: "saveOrder", originalId, version, shippingCode:draft.shippingCode, expectedShippingCode:draft.expectedShippingCode }));
       if (originalId || result.status !== 409 || result.message !== "Mã đơn đã sử dụng. Vui lòng chọn mã khác.") return result;
     }
     return fail("Không thể tạo mã đơn. Vui lòng thử lại.", 503);

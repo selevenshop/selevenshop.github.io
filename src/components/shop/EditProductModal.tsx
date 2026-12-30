@@ -455,11 +455,9 @@ export function EditProductModal({
   return (
     <div
       className="fixed inset-x-0 top-16 bottom-0 z-50 flex items-end justify-center bg-black/30 p-0 backdrop-blur-[2px] sm:inset-0 sm:items-center sm:p-5"
-      onClick={onClose}
     >
       <div
         className="flex h-full max-h-full w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-xl sm:h-[90dvh] sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex flex-shrink-0 items-center justify-between gap-3 px-4 pt-4 pb-3">

@@ -23,7 +23,9 @@ export interface OrderPayload {
   note?: string;
   items: OrderItemPayload[];
   totalAmount: number;
+  // Net shipping charge collected from the buyer; support records the waived portion.
   shippingFee: number;
+  shippingSupport?: number;
   currency: string;
   paymentMethod?: "Chuyển Khoản" | "COD" | "Thanh Toán Một Phần";
   paidAmount?: number;

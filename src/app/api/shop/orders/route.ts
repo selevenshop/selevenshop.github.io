@@ -21,6 +21,20 @@ async function orders(request: NextRequest) {
   try {
     const { draft, originalId, version, page, query, stage } =
       await request.json();
+    if (saving && !deleting && Number(draft?.shippingSupport) > 0) {
+      const capability = await fetch(url, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pagesAction: "authStatus" }),
+      });
+      const status = await capability.json();
+      if (!capability.ok || status.shippingSupportVersion !== 1)
+        return fail(
+          "Apps Script chưa hỗ trợ lưu Hỗ Trợ Ship. Vui lòng cập nhật script trước khi lưu.",
+          409,
+        );
+    }
     const fields = saving
       ? { draft, originalId, version }
       : { page, query, stage };

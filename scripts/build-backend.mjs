@@ -21,6 +21,7 @@ const sheetId =
 const source = [
   readFileSync("scripts/google-sheets-order-receipt.gs", "utf8"),
   readFileSync("scripts/shop-webapp.gs", "utf8"),
+  readFileSync("scripts/order-sheet-view.gs", "utf8"),
   result.outputFiles[0].text,
 ].join("\n");
 writeFileSync("build/WebApp.template.txt", source);

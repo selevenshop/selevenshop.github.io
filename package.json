@@ -7,7 +7,7 @@
     "build": "node scripts/build-images.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "check:security": "node scripts/check-shop-auth.mjs && node scripts/check-order-receipt.mjs && npm run build:gas && node scripts/check-pages.mjs",
+    "check:security": "node scripts/check-shop-auth.mjs && node scripts/check-order-receipt.mjs && npm run build:gas && node scripts/check-pages.mjs && node scripts/check-order-sheet-view.mjs && node scripts/check-order-copy.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
     "build:pages": "node scripts/build-pages.mjs",
     "build:gas": "node scripts/build-backend.mjs"

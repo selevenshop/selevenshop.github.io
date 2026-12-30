@@ -15,7 +15,7 @@ export const stageSlugs: Record<Stage, string> = {
   "Đã Tất Toán": "da-tat-toan",
 };
 export function stageFromSlug(slug: string) {
-  return stages.find(stage => stageSlugs[stage] === slug);
+  return stages.find((stage) => stageSlugs[stage] === slug);
 }
 export type Payment = NonNullable<OrderPayload["paymentMethod"]>;
 export type OrderDraft = Pick<
@@ -26,10 +26,16 @@ export type OrderDraft = Pick<
   stage: Stage;
   paymentMethod: Payment;
   paidAmount: number;
+  // The draft shippingFee is the gross fee before this support.
+  shippingSupport?: number;
+  shippingCode?: string;
+  expectedShippingCode?: string;
 };
 
 export const itemsTotal = (items: OrderItemPayload[]) =>
   items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+export const orderDraftTotal = (d: OrderDraft) =>
+  itemsTotal(d.items) + d.shippingFee - (d.shippingSupport ?? 0);
 const money = (n: number) =>
   Number.isSafeInteger(n) && n >= 0 && n <= 999999999999;
 const text = (s: string, max: number) =>
@@ -38,6 +44,15 @@ export function draftError(d: OrderDraft) {
   if (!d || (d.orderId && !isOrderId(d.orderId)))
     return "ID gồm 4 cặp chữ và số, ví dụ A1B2C3D4.";
   if (!stages.includes(d.stage)) return "Trạng thái không hợp lệ.";
+  if (
+    d.shippingCode !== undefined &&
+    (!text(d.shippingCode, 120) ||
+      [...d.shippingCode].some(
+        (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127,
+      ))
+  ) {
+    return "Mã đơn không hợp lệ (tối đa 120 ký tự).";
+  }
   if (
     !text(d.customerName, 120) ||
     !d.customerName.trim() ||
@@ -69,7 +84,14 @@ export function draftError(d: OrderDraft) {
     )
       return "Kiểm tra lại tên, đơn giá và số lượng sản phẩm (1–99).";
   }
-  const total = itemsTotal(d.items) + d.shippingFee;
+  const support = d.shippingSupport ?? 0;
+  if (
+    !money(support) ||
+    support > d.shippingFee ||
+    (support > 0 && d.paymentMethod !== "Chuyển Khoản")
+  )
+    return "Hỗ trợ ship phải từ 0 đến phí ship và chỉ áp dụng cho chuyển khoản đủ.";
+  const total = orderDraftTotal(d);
   if (
     !money(d.shippingFee) ||
     !money(total) ||
@@ -126,8 +148,11 @@ export function snapshotOrder(d: OrderDraft, createdAt: string): OrderPayload {
     country: "Vietnam",
     currency: "VND",
     items,
-    shippingFee: d.shippingFee,
-    totalAmount: itemsTotal(items) + d.shippingFee,
+    shippingFee: d.shippingFee - (d.shippingSupport ?? 0),
+    ...((d.shippingSupport ?? 0) > 0
+      ? { shippingSupport: d.shippingSupport }
+      : {}),
+    totalAmount: orderDraftTotal(d),
     paymentMethod: d.paymentMethod,
     paidAmount: d.paidAmount,
     stage: d.stage,

@@ -1,4 +1,31 @@
 const RECEIPT_NOTE_PREFIX = "SELEVEN_RECEIPT_V1:";
+const ORDER_VIEW_HEADERS = ["ID", "SẢN PHẨM", "THÔNG TIN KHÁCH HÀNG", "THANH TOÁN", "TRẠNG THÁI", "MÃ ĐƠN"];
+
+// Legacy A:E, intermediate E:I, or final G:K. The displayed ID in A and
+// manually entered code in F are separate from the canonical purchase snapshot.
+function orderStorageColumn_(sheet) {
+  const headers = sheet.getRange(1,1,1,7).getDisplayValues()[0];
+  const key = value => String(value || "").trim().toUpperCase();
+  if (["ID","MÃ ĐƠN","ID HỆ THỐNG"].includes(key(headers[6]))) return 7;
+  if (["ID","MÃ ĐƠN"].includes(key(headers[5])) && !key(headers[0])) return 6;
+  if (["ID","MÃ ĐƠN"].includes(key(headers[4]))) return 5;
+  if (key(headers[0]) === "ID") return 1;
+  throw Error("Order sheet header is not recognized");
+}
+function orderIdRange_(sheet) {
+  const last = sheet.getLastRow();
+  return last > 1 ? sheet.getRange(2,orderStorageColumn_(sheet),last-1,1) : null;
+}
+function orderRawRange_(sheet,row,count=1) {
+  return sheet.getRange(row,orderStorageColumn_(sheet),count,5);
+}
+function parsedReceipt_(notes,id) {
+  const json = (notes || []).filter(note => note.startsWith(RECEIPT_NOTE_PREFIX)).map(note => note.slice(RECEIPT_NOTE_PREFIX.length)).join("");
+  if (!json) return null;
+  const parsed = JSON.parse(json);
+  return parsed.orderId === id ? parsed : null;
+}
+
 function saveReceiptSnapshot(sheet, rowNumber, receipt) {
   const json = JSON.stringify(receipt);
   if (json.length > 150000) return;
@@ -6,7 +33,7 @@ function saveReceiptSnapshot(sheet, rowNumber, receipt) {
     const chunk = json.slice(i * 40000, (i + 1) * 40000);
     return chunk ? RECEIPT_NOTE_PREFIX + chunk : "";
   });
-  sheet.getRange(rowNumber, 1, 1, 5).setNotes([notes]);
+  orderRawRange_(sheet,rowNumber).setNotes([notes]);
 }
 
 function lookupOrderReceipt(ss, request) {
@@ -14,9 +41,9 @@ function lookupOrderReceipt(ss, request) {
   if (!expected || request.secret !== expected || typeof request.orderId !== "string" || !/^([A-Z][0-9]){4}$/.test(request.orderId)) return jsonOutput({ok: false});
   const orders = ss.getSheetByName("Order");
   if (!orders || orders.getLastRow() < 2) return jsonOutput({ok: false});
-  const cell = orders.getRange(2, 1, orders.getLastRow() - 1, 1).createTextFinder(request.orderId).matchEntireCell(true).findNext();
+  const cell = orderIdRange_(orders).createTextFinder(request.orderId).matchEntireCell(true).findNext();
   if (!cell) return jsonOutput({ok: false});
-  const range = orders.getRange(cell.getRow(), 1, 1, 5);
+  const range = orderRawRange_(orders,cell.getRow());
   const row = range.getDisplayValues()[0];
   const phone = verifyOrderGrant_(request.grant, expected);
   const stored = (String(row[3]).split(/\r?\n/)[1] || "").replace(/[^0-9]/g, "");
@@ -26,6 +53,7 @@ function lookupOrderReceipt(ss, request) {
     const json = range.getNotes()[0].filter(note => note.startsWith(RECEIPT_NOTE_PREFIX)).map(note => note.slice(RECEIPT_NOTE_PREFIX.length)).join("");
     if (json) { const parsed = JSON.parse(json); if (parsed.orderId === request.orderId) receipt = parsed; }
   } catch (error) {}
+  if(receipt && String(receipt.order?.phone || "").replace(/[^0-9]/g, "") !== stored) return jsonOutput({ok:false});
   if(receipt)delete receipt.admin;
   return jsonOutput({ok: true, row: row, receipt: receipt});
 }
@@ -50,8 +78,9 @@ function listOrderIdsByPhone(ss, request) {
   const orders = ss.getSheetByName("Order");
   if (!orders || orders.getLastRow() < 2) return jsonOutput({ok:true, orderIds:[]});
   const n = orders.getLastRow() - 1;
-  const codes = orders.getRange(2, 1, n, 1).getDisplayValues();
-  const customers = orders.getRange(2, 4, n, 1).getDisplayValues();
+  const column = orderStorageColumn_(orders);
+  const codes = orders.getRange(2, column, n, 1).getDisplayValues();
+  const customers = orders.getRange(2, column + 3, n, 1).getDisplayValues();
   const ids = [];
   for (let i=0; i<n; i++) {
     const phone = (String(customers[i][0]).split(/\r?\n/)[1] || "").replace(/[^0-9]/g, "");
@@ -68,9 +97,10 @@ function formatOrderHeader(ss, request) {
   if (!expected || request.secret !== expected) return jsonOutput({ok:false});
   const product = ss.getSheetByName("Product"), order = ss.getSheetByName("Order");
   if (!product || !order) return jsonOutput({ok:false});
-  const sourceColors = product.getRange(1,1,1,5).getBackgrounds();
-  const header = order.getRange(1,1,1,5);
-  header.setValues([["ID","SẢN PHẨM","HÌNH THỨC THANH TOÁN","THÔNG TIN KHÁCH HÀNG","GHI CHÚ"]]);
+  const storage=orderStorageColumn_(order),width=storage===7?6:5;
+  const sourceColors = product.getRange(1,1,1,width).getBackgrounds();
+  const header = order.getRange(1,1,1,width);
+  header.setValues([storage===7?ORDER_VIEW_HEADERS:storage===5?ORDER_VIEW_HEADERS.slice(1):["ID","SẢN PHẨM","HÌNH THỨC THANH TOÁN","THÔNG TIN KHÁCH HÀNG","GHI CHÚ"]]);
   header.setBackgrounds(sourceColors);
   header.setFontWeight("bold");
   SpreadsheetApp.flush();
@@ -87,8 +117,10 @@ function listShopOrders(ss, request) {
   const page = Math.max(1, Math.min(10000, Math.floor(Number(request.page) || 1)));
   const lastRow = sheet ? sheet.getLastRow() : 0;
   if (lastRow < 2) return jsonOutput({ok:true, orders:[], total:0, page:page, pageSize:pageSize});
-  const range = sheet.getRange(2,1,lastRow-1,5);
+  const column = orderStorageColumn_(sheet);
+  const range = sheet.getRange(2,column,lastRow-1,5);
   const rows = range.getDisplayValues();
+  const codes=column===7?sheet.getRange(2,6,lastRow-1,1).getDisplayValues():[];
   const query = String(request.query || "").trim().toLowerCase().slice(0,100);
   const ids = [];
   for (let i=rows.length-1; i>=0; i--) {
@@ -107,7 +139,7 @@ function listShopOrders(ss, request) {
     let end = start + 1;
     while (end < selected.length && high - selected[end] < pageSize) end++;
     const low = selected[end - 1];
-    const notes = sheet.getRange(low + 2, 1, high - low + 1, 5).getNotes();
+    const notes = sheet.getRange(low + 2, column, high - low + 1, 5).getNotes();
     for (let j = start; j < end; j++) notesByRow.set(selected[j], notes[selected[j] - low]);
     start = end;
   }
@@ -121,7 +153,7 @@ function listShopOrders(ss, request) {
     } catch (error) {}
     const version=receipt?.admin?.version || "";
     if(receipt)delete receipt.admin;
-    return {row,receipt,version};
+    return {row,receipt,version,...(column===7?{shippingCode:String(codes[i]?.[0]||"")}:{})};
   });
   return jsonOutput({ok:true, orders:orders, total:ids.length, page:page, pageSize:pageSize});
 }

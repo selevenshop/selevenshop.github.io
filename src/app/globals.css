@@ -537,3 +537,142 @@ body {
     font-size: max(16px, 1rem) !important;
   }
 }
+
+/* Keep the toolbar controls mounted so both directions can animate their
+   geometry. The search grows into released space instead of jumping into it. */
+.order-toolbar {
+  --order-gap: 4px;
+  --order-delete-width: 42px;
+  --order-move-width: 90px;
+  --order-select-width: 52px;
+  --order-selection-width: 86px;
+  --order-cancel-width: 32px;
+  --order-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --order-duration: 360ms;
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+  height: 40px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.order-toolbar-search,
+.order-toolbar-action {
+  min-width: 0;
+  overflow: hidden;
+  opacity: 1;
+  filter: blur(0);
+  transition: width var(--order-duration) var(--order-ease),
+    flex-basis var(--order-duration) var(--order-ease),
+    flex-grow var(--order-duration) var(--order-ease),
+    margin var(--order-duration) var(--order-ease),
+    opacity 240ms ease, filter 240ms ease;
+}
+
+.order-toolbar-search {
+  flex: 1 1 0;
+  margin-right: var(--order-gap);
+}
+
+.order-toolbar[data-selecting="true"] .order-toolbar-search {
+  flex: 0 1 0;
+  margin-right: 0;
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.order-toolbar-action {
+  flex: 0 0 auto;
+  width: 0;
+  opacity: 0;
+  filter: blur(3px);
+}
+
+.order-toolbar[data-selecting="true"] .order-toolbar-action {
+  width: var(--action-width);
+  opacity: 1;
+  filter: blur(0);
+}
+
+.order-toolbar-delete {
+  --action-width: var(--order-delete-width);
+}
+
+.order-toolbar-move {
+  --action-width: var(--order-move-width);
+}
+
+.order-toolbar-cancel {
+  --action-width: var(--order-cancel-width);
+}
+
+.order-toolbar[data-selecting="true"] .order-toolbar-delete,
+.order-toolbar[data-selecting="true"] .order-toolbar-move {
+  margin-right: var(--order-gap);
+}
+
+.order-toolbar[data-selecting="true"] .order-toolbar-cancel {
+  margin-left: var(--order-gap);
+}
+
+.order-toolbar-select {
+  width: var(--order-select-width);
+  overflow: hidden;
+  transition: width var(--order-duration) var(--order-ease),
+    background-color 150ms ease, opacity 150ms ease;
+}
+
+.order-toolbar[data-selecting="true"] .order-toolbar-select {
+  width: var(--order-selection-width);
+}
+
+/* The content keeps its natural final width as the window opens/closes:
+   no squeezed text or chevron during the transition. */
+.order-toolbar-delete > button,
+.order-toolbar-move > button,
+.order-toolbar-cancel > button {
+  width: var(--action-width);
+}
+
+@media (min-width: 640px) {
+  .order-toolbar {
+    --order-gap: 6px;
+    --order-delete-width: 60px;
+    --order-move-width: 124px;
+    --order-select-width: 66px;
+    --order-selection-width: 116px;
+    --order-cancel-width: 40px;
+  }
+}
+
+@media (min-width: 768px) {
+  .order-toolbar-search {
+    flex: 0 1 176px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-toolbar-search,
+  .order-toolbar-action,
+  .order-toolbar-select {
+    transition: none;
+    filter: none;
+  }
+
+  .order-toolbar-select span {
+    animation: none !important;
+  }
+
+  .order-toolbar-select span[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@keyframes order-copy-toast {
+  0% { opacity: 0; transform: translateY(7px) scale(.84); }
+  13% { opacity: 1; transform: translateY(0) scale(1.045); }
+  25% { opacity: 1; transform: scale(1); }
+  82% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(.96); }
+}

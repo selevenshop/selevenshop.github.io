@@ -17,7 +17,7 @@ export function ShopSync({ busy, sync }: { busy: boolean; sync: () => void }) {
       title={label}
       aria-label={label}
       onClick={sync}
-      className="grid size-9 cursor-pointer place-items-center rounded-full text-[#526b66] transition-colors hover:bg-[#f0efec] hover:text-[#163832] disabled:cursor-wait"
+      className="grid size-9 cursor-pointer place-items-center rounded-full bg-[#f0efec] text-[#526b66] transition-colors hover:text-[#163832] disabled:cursor-wait"
     >
       <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
     </button>,

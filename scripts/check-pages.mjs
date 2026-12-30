@@ -44,7 +44,7 @@ const sheet = {
   getLastRow: () => rows.length + 1,
   getRange: (row, col, count, width) => ({
     getDisplayValues: () =>
-      rows
+      row === 1 ? [["ID","SẢN PHẨM","HÌNH THỨC THANH TOÁN","THÔNG TIN KHÁCH HÀNG","GHI CHÚ"].slice(col-1,col-1+width)] : rows
         .slice(row - 2, row - 2 + count)
         .map((r) => r.row.slice(col - 1, col - 1 + width)),
     createTextFinder: (id) => ({
@@ -207,10 +207,10 @@ for (let i = 0; i < 60; i++) {
 const page = post({ action: "listShopOrders", secret, page: 1 });
 assert.equal(page.orders.length, 25);
 assert.equal(noteReads, 1);
-assert.equal(page.total, 61);
+assert.equal(page.total, 60);
 assert.equal(
   post({ action: "listShopOrders", secret, page: 3 }).orders.length,
-  11,
+  10,
 );
 const sparse = post({ action: "listShopOrders", secret, query: "match" });
 assert.equal(sparse.orders.length, 3);
@@ -316,3 +316,17 @@ assert.equal(list("Đã Giao").orders[0].orderId, id);
 console.log(
   "Order editing, conflict checks, status filters, snapshots and order snapshots passed",
 );
+
+// Supported shipping on a bank-transfer order is preserved as metadata and deducted once.
+assert.equal(post({ pagesAction: "authStatus" }).shippingSupportVersion, 1);
+assert.equal(submit({ paymentMethod: "Chuyển Khoản", shippingSupport: 39000, paidAmount: 439000 }).ok, false);
+assert.equal(submit({ shippingSupport: 10000 }).ok, false);
+const supported = submit({ paymentMethod: "Chuyển Khoản", shippingSupport: 10000, paidAmount: 468000 });
+assert.equal(supported.ok, true);
+const supportedOrder = list("Đang Xử Lí").orders.find(o => o.orderId === supported.orderId);
+assert.equal(supportedOrder.receipt.order.shippingFee, 28000);
+assert.equal(supportedOrder.receipt.order.shippingSupport, 10000);
+assert.equal(supportedOrder.receipt.order.totalAmount, 468000);
+assert.equal(supportedOrder.receipt.order.paidAmount, 468000);
+assert.equal(submit({ paymentMethod: "Chuyển Khoản", shippingSupport: 10000, paidAmount: 468000 }, { originalId: supported.orderId, version: supportedOrder.version }).ok, true);
+console.log("Shipping support validation, persisted metadata and transfer total passed");

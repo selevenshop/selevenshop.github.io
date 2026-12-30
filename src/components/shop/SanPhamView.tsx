@@ -4,11 +4,13 @@ import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GEAR_CATE } from "@/data/collections";
 import { GearGlyph } from "@/components/ui/GearGlyph";
+import { ShopEmptyState } from "./ShopEmptyState";
 import { ShopSync } from "./ShopSync";
 import { syncInventory, useProducts } from "@/hooks/useProducts";
 import { formatPrice, type Product } from "@/data/products";
 import { EditProductModal } from "@/components/shop/EditProductModal";
 import { BRAND_OPTIONS } from "@/data/brands";
+import { matchesCategory } from "@/lib/product-category";
 
 const HANDLE_TO_SLUG: Record<string, string> = {
   mouse: "chuot",
@@ -32,27 +34,6 @@ function getCategoryIndexBySlug(slug?: string): number {
   return idx >= 0 ? idx : 0;
 }
 
-function matchesCategory(product: Product, handle: string, title: string) {
-  const model = (product.model || "").toLowerCase();
-  const col = (product.collectionHandle || "").toLowerCase();
-  const targetTitle = title.toLowerCase().trim();
-  if (model.includes(targetTitle) || col.includes(targetTitle)) return true;
-  if (handle === "mouse") {
-    return (
-      !col.includes("ban-phim") &&
-      !col.includes("headphones") &&
-      !col.includes("webcam") &&
-      !col.includes("speaker") &&
-      !col.includes("dau-thu")
-    );
-  }
-  if (handle === "keyboard") return col.includes("ban-phim") || col.includes("keyboard");
-  if (handle === "headphones") return col.includes("headphones") || col.includes("tai-nghe");
-  if (handle === "webcam") return col.includes("webcam");
-  if (handle === "speaker") return col.includes("speaker") || col.includes("loa");
-  if (handle === "receiver") return col.includes("dau-thu") || col.includes("receiver");
-  return false;
-}
 
 export function SanPhamView({
   initialCategorySlug,
@@ -456,10 +437,10 @@ export function SanPhamView({
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-8 text-center text-sm text-[#526b66]">
-            Chưa có sản phẩm trong danh mục{" "}
-            <strong className="text-[#163832]">{activeCategory.title}</strong>.
-          </div>
+          <ShopEmptyState
+            title={`Chưa Có Sản Phẩm ${activeCategory.title.replace(/(^|\s)\S/g, letter => letter.toUpperCase())}`}
+            description={`Sản phẩm ${activeCategory.title.toLowerCase()} sẽ hiển thị tại đây`}
+          />
         ) : (
           <div className="divide-y divide-[#f0efec]">
             {filteredProducts.map((product) => {

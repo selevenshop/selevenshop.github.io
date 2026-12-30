@@ -1,19 +1,36 @@
 "use client";
 
 import { useState, useRef, useEffect, type ReactNode } from "react";
+import { OrderAddress, splitAddress } from "./OrderAddress";
+import { OrderSelect } from "./OrderSelect";
+import { initialDraft, saveOrder } from "./orderMutations";
 import { ListSkeleton } from "./ShopSkeleton";
-import { Check, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  Loader2,
+  Minus,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   formatPrice as money,
   getWarrantyOptions,
   isWarrantyAvailable,
   type Product,
 } from "@/data/products";
-import { StoreImage } from "@/components/ui/StoreImage";
+import { StoreImage, catalogImage } from "@/components/ui/StoreImage";
+import { GearGlyph } from "@/components/ui/GearGlyph";
+import { Price } from "@/components/ui/Price";
+import { GEAR_CATE } from "@/data/collections";
+import { matchesCategory } from "@/lib/product-category";
 import { useProducts } from "@/hooks/useProducts";
 import {
   draftError,
   itemsTotal,
+  orderDraftTotal,
   stages,
   type OrderDraft,
   type Stage,
@@ -23,7 +40,7 @@ import type { ShopOrder } from "@/lib/shop-orders-cache";
 import type { OrderItemPayload as Line } from "@/lib/order-types";
 
 const field =
-  "mt-1.5 block w-full min-w-0 rounded-xl border border-[#e6e1d8] bg-white px-3 py-2.5 text-base font-medium text-[#163832] outline-none focus:border-[#4ba89b] read-only:bg-[#f7f7f5] sm:text-sm";
+  "block w-full min-w-0 rounded-xl border border-[#e6e1d8] bg-white px-3 py-2.5 text-base font-medium text-[#163832] outline-none focus:border-[#4ba89b] read-only:bg-[#f7f7f5] sm:text-sm";
 const action =
   "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#163832] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#27554d] disabled:opacity-50";
 const circle =
@@ -31,7 +48,7 @@ const circle =
 const scrollBody =
   "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-y-contain";
 const row = "flex items-center justify-between gap-3";
-const tabs = ["Thông Tin", "Sản Phẩm", "Thanh Toán"];
+const tabs = ["Khách Hàng", "Sản Phẩm", "Thanh Toán", "Mã Đơn"];
 const methods: Payment[] = ["Chuyển Khoản", "COD", "Thanh Toán Một Phần"];
 export function orderTime(iso?: string) {
   if (!iso || Number.isNaN(Date.parse(iso))) return "Chưa ghi nhận";
@@ -44,42 +61,22 @@ export function orderTime(iso?: string) {
     year: "numeric",
   });
 }
-function initialDraft(item: ShopOrder | null): OrderDraft {
-  const o = item?.receipt?.order;
-  const [customerName = "", phone = "", ...address] = (
-    item?.row[3] ?? ""
-  ).split("\n");
-  const shippingFee = o?.shippingFee ?? 0;
-  const paymentMethod =
-    o?.paymentMethod ??
-    (item?.row[2]?.startsWith("COD") ? "COD" : "Chuyển Khoản");
-  return {
-    orderId: item?.orderId ?? "",
-    customerName: o?.customerName ?? customerName,
-    phone: o?.phone ?? phone,
-    address: o?.address ?? address.join(", "),
-    note: o?.note ?? item?.row[4] ?? "",
-    items: o?.items ?? [],
-    shippingFee,
-    paymentMethod,
-    paidAmount:
-      o?.paidAmount ??
-      (paymentMethod === "COD" ? shippingFee : (o?.totalAmount ?? 0)),
-    stage: o?.stage ?? stages[0],
-  };
-}
 function Dialog({
   title,
+  description,
+  fullHeight = false,
   children,
   close,
+  back,
   save,
-  remove,
   busy = false,
 }: {
   title: string;
+  description?: string;
+  fullHeight?: boolean | "all";
   children: ReactNode;
   close: () => void;
-  remove?: () => void;
+  back?: () => void;
   save?: () => void;
   busy?: boolean;
 }) {
@@ -95,12 +92,16 @@ function Dialog({
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) close();
+        if (!busy) (back ?? close)();
       }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) close();
-      }}
-      className="fixed inset-0 m-auto max-h-[92dvh] flex-col text-sm open:flex w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-3xl bg-white p-0 text-[#163832] shadow-xl backdrop:bg-black/35"
+      className={
+        "fixed inset-0 m-auto max-h-[92dvh] flex-col text-sm open:flex w-[calc(100%-1.5rem)] max-w-xl overflow-hidden rounded-3xl bg-white p-0 text-[#163832] shadow-xl backdrop:bg-black/35" +
+        (fullHeight === "all"
+          ? " h-[92dvh]"
+          : fullHeight
+            ? " md:h-[92dvh]"
+            : "")
+      }
     >
       <header className={row + " shrink-0 border-b border-[#f0efec] p-4"}>
         <div className="flex items-center gap-1">
@@ -108,24 +109,20 @@ function Dialog({
             type="button"
             disabled={busy}
             className={circle}
-            aria-label="Đóng"
-            onClick={close}
+            aria-label={back ? "Quay lại" : "Đóng"}
+            onClick={back ?? close}
           >
-            <X size={18} />
+            {back ? <ChevronLeft size={20} /> : <X size={18} />}
           </button>
-          {remove && (
-            <button
-              type="button"
-              disabled={busy}
-              className={circle + " text-red-600"}
-              aria-label="Xóa đơn hàng"
-              onClick={remove}
-            >
-              <Trash2 size={18} />
-            </button>
+        </div>
+        <div className="min-w-0 flex-1 text-center">
+          <h2 className="truncate text-base font-bold">{title}</h2>
+          {description && (
+            <p className="mt-0.5 text-xs font-medium text-[#627873] tabular-nums">
+              {description}
+            </p>
           )}
         </div>
-        <h2 className="truncate text-base font-bold">{title}</h2>
         {save ? (
           <button
             type="button"
@@ -155,16 +152,18 @@ function Amount({
   onChange,
 }: {
   label: string;
+
   value: number;
   onChange: (v: number) => void;
 }) {
   return (
     <label>
-      {label}
       <input
         inputMode="numeric"
+        aria-label={label}
         className={field}
-        value={value.toLocaleString("vi-VN")}
+        placeholder={label}
+        value={value === 0 ? "" : value.toLocaleString("vi-VN")}
         onFocus={(e) => e.target.select()}
         onChange={(e) =>
           onChange(Number(e.target.value.replace(/\D/g, "").slice(0, 12)))
@@ -173,9 +172,19 @@ function Amount({
     </label>
   );
 }
+function availableOrderColors(p: Product) {
+  return p.colors.filter(
+    (c) =>
+      !c.disabled &&
+      (!p.options?.length ||
+        p.options.some(
+          (o) => !o.availableColors || o.availableColors.includes(c.name),
+        )),
+  );
+}
 function fromCatalog(
   p: Product,
-  color = p.colors[0]?.name ?? "",
+  color = availableOrderColors(p)[0]?.name ?? "",
   option?: string,
 ): Line {
   const options =
@@ -201,6 +210,299 @@ function fromCatalog(
     subtotal: price,
   };
 }
+function useSlidingTabPill(activeIndex: number, count: number) {
+  const tabNavRef = useRef<HTMLElement>(null);
+  const tabPillRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  useEffect(() => {
+    const active = tabRefs.current[activeIndex];
+    const pill = tabPillRef.current;
+    const nav = tabNavRef.current;
+    if (!active || !pill || !nav) return;
+    const measure = () => {
+      if (!active.offsetWidth) return;
+      const first = pill.style.visibility !== "visible";
+      if (first) pill.style.transition = "none";
+      pill.style.width = `${active.offsetWidth}px`;
+      pill.style.transform = `translateX(${active.offsetLeft}px)`;
+      pill.style.visibility = "visible";
+      if (first) {
+        // Paint the initial selection in place, then animate subsequent changes.
+        pill.getBoundingClientRect();
+        pill.style.removeProperty("transition");
+      }
+      const bounds = nav.getBoundingClientRect();
+      const target = active.getBoundingClientRect();
+      const delta =
+        target.left < bounds.left + 8
+          ? target.left - bounds.left - 16
+          : target.right > bounds.right - 8
+            ? target.right - bounds.right + 16
+            : 0;
+      if (delta)
+        nav.scrollBy({
+          left: delta,
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "instant"
+            : "smooth",
+        });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    for (const button of tabRefs.current) if (button) observer.observe(button);
+    return () => observer.disconnect();
+  }, [activeIndex, count]);
+  return { tabNavRef, tabPillRef, tabRefs };
+}
+
+function ProductPicker({
+  products,
+  isFetching,
+  choose,
+  categoryIndex,
+  setCategoryIndex,
+}: {
+  products: Product[];
+  isFetching: boolean;
+  choose: (product: Product) => void;
+  categoryIndex: number;
+  setCategoryIndex: (index: number) => void;
+}) {
+  const { tabNavRef, tabPillRef, tabRefs } = useSlidingTabPill(
+    categoryIndex,
+    GEAR_CATE.length,
+  );
+  const category = GEAR_CATE[categoryIndex];
+  const matches = products.filter((p) =>
+    matchesCategory(p, category.handle, category.title),
+  );
+  return (
+    <>
+      <nav
+        ref={tabNavRef}
+        aria-label="Danh mục sản phẩm"
+        className="no-scrollbar flex shrink-0 overflow-x-auto border-b border-[#f0efec] px-4 py-3"
+      >
+        <div className="relative flex shrink-0 items-center gap-1">
+          <div
+            ref={tabPillRef}
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute inset-y-0 left-0 rounded-full bg-[#f0efec] transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          />
+          {GEAR_CATE.map((cat, index) => (
+            <button
+              key={cat.handle}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              type="button"
+              aria-pressed={categoryIndex === index}
+              onClick={() => setCategoryIndex(index)}
+              className={`relative z-10 flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition-colors duration-300 sm:h-[40px] sm:gap-2 sm:px-4 sm:text-sm ${categoryIndex === index ? "text-[#163832]" : "text-[#526b66] opacity-70 hover:opacity-100"}`}
+            >
+              <GearGlyph
+                name={cat.icon}
+                className="h-3.5 w-3.5 shrink-0 sm:h-4.5 sm:w-4.5"
+              />
+              {cat.title}
+            </button>
+          ))}
+        </div>
+      </nav>
+      <div
+        key={category.handle}
+        className={scrollBody + " px-5 pb-5 pt-3 font-semibold sm:px-6 sm:pt-4"}
+      >
+        {isFetching && !products.length ? (
+          <ListSkeleton />
+        ) : matches.length === 0 ? (
+          <p className="text-[#627873]">Không có sản phẩm.</p>
+        ) : (
+          <div className="divide-y divide-[#f0efec]">
+            {matches.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-[#f7f7f5]"
+                onClick={() => choose(p)}
+              >
+                <StoreImage
+                  src={
+                    (p.colors.find((c) => !c.disabled) ?? p.colors[0])?.image
+                  }
+                  alt=""
+                  className="size-12 shrink-0 rounded-lg bg-[#f7f7f5] object-contain p-1"
+                />
+                <span className="min-w-0 flex-1">{p.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+const variantChip = (active: boolean, disabled = false) =>
+  "rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors duration-300 " +
+  (disabled
+    ? "cursor-not-allowed border-[#e5e5e3] text-[#999999] line-through"
+    : active
+      ? "cursor-pointer border-[#163832] bg-[#163832] text-white"
+      : "cursor-pointer border-[#e5e5e3] bg-white text-[#163832] hover:border-[#4ba89b]");
+function OrderVariantPicker({
+  product,
+  line,
+  update,
+}: {
+  product: Product;
+  line: Line;
+  update: (fields: Partial<Line>) => void;
+}) {
+  const options = product.options ?? [];
+  const warranties = getWarrantyOptions(product);
+  const available = (
+    option: NonNullable<Product["options"]>[number],
+    color: string,
+  ) => !option.availableColors || option.availableColors.includes(color);
+  const colors = availableOrderColors(product);
+  const activeColor = product.colors.find((c) => c.name === line.color);
+  const activeOption = options.find((o) => o.label === line.option);
+  function selectVariant(color: string, preferred?: string) {
+    const valid = options.filter((o) => available(o, color));
+    const chosen = valid.find((o) => o.label === preferred) ?? valid[0];
+    if (options.length && !chosen) return;
+    const warranty =
+      warranties.find(
+        (w) =>
+          w.label === line.warranty &&
+          isWarrantyAvailable(w, color, chosen?.label),
+      ) ?? warranties.find((w) => isWarrantyAvailable(w, color, chosen?.label));
+    update({
+      color,
+      option: chosen?.label,
+      warranty: warranty?.label ?? "",
+      id: chosen ? product.id + "-" + chosen.label : product.id,
+      image: colors.find((c) => c.name === color)?.image ?? line.image,
+      ...(chosen?.label !== line.option
+        ? { price: chosen?.price ?? product.price }
+        : {}),
+    });
+  }
+  return (
+    <>
+      <div className="flex items-center gap-3.5">
+        <StoreImage
+          src={activeColor?.image ?? line.image}
+          alt={line.title}
+          className="size-16 shrink-0 rounded-2xl bg-[#f7f7f5] object-contain p-1.5"
+        />
+        <div className="min-w-0 flex-1">
+          <h3 className="flex flex-wrap items-center gap-1.5 text-base font-black text-[#163832]">
+            {product.custom?.toLowerCase().includes("mod-slient") ||
+            line.title.includes("Mod Slient") ? (
+              <>
+                <span>{line.title.replace(" Mod Slient", "")}</span>
+                <span className="rounded-full bg-[#163832] px-2.5 py-0.5 text-xs font-bold text-white">
+                  Mod Slient
+                </span>
+              </>
+            ) : (
+              <span>{line.title}</span>
+            )}
+          </h3>
+          <p className="mt-0.5 text-sm font-semibold">
+            <Price value={line.price} />
+          </p>
+        </div>
+      </div>
+      {product.colors.length > 0 && (
+        <div className="border-t border-[#e6e1d8] pt-4">
+          <p className="text-xs font-semibold text-[#526b66]">
+            Màu Sắc :{" "}
+            <span className="text-[#163832]">{line.color || "Hết hàng"}</span>
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3.5 py-1 pl-1.5">
+            {colors.map((c) => {
+              return (
+                <button
+                  key={c.name}
+                  type="button"
+                  aria-label={c.name}
+                  title={c.name}
+                  aria-pressed={line.color === c.name}
+                  onClick={() => selectVariant(c.name, line.option)}
+                  className={`size-6 rounded-full shadow-[inset_0_2px_4px_rgba(0,0,0,0.22)] bg-cover bg-center transition-transform ${line.color === c.name ? "scale-110 ring-2 ring-[#163832] ring-offset-2" : "hover:scale-105"} cursor-pointer`}
+                  style={{
+                    backgroundColor: c.hex,
+                    backgroundImage: c.swatchImage
+                      ? `url(${catalogImage(c.swatchImage)})`
+                      : undefined,
+                  }}
+                />
+              );
+            })}
+            {colors.length === 0 && (
+              <span className="text-xs text-[#627873]">
+                Không còn màu nào trong kho.
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      {(options.length > 0 || line.option) && (
+        <div>
+          <p className="text-xs font-semibold text-[#526b66]">Phân Loại</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {options.map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                aria-pressed={line.option === o.label}
+                disabled={!available(o, line.color)}
+                className={variantChip(
+                  line.option === o.label,
+                  !available(o, line.color),
+                )}
+                onClick={() => selectVariant(line.color, o.label)}
+              >
+                {o.label}
+              </button>
+            ))}
+            {!activeOption && line.option && (
+              <span className={variantChip(true)}>{line.option}</span>
+            )}
+          </div>
+        </div>
+      )}
+      <div>
+        <p className="text-xs font-semibold text-[#526b66]">Bảo Hành</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {warranties.map((w) => {
+            const disabled = !isWarrantyAvailable(w, line.color, line.option);
+            return (
+              <button
+                key={w.label}
+                type="button"
+                disabled={disabled}
+                aria-pressed={line.warranty === w.label}
+                className={variantChip(line.warranty === w.label, disabled)}
+                onClick={() => update({ warranty: w.label })}
+              >
+                {w.label}
+              </button>
+            );
+          })}
+          {line.warranty &&
+            !warranties.some((w) => w.label === line.warranty) && (
+              <span className={variantChip(true)}>{line.warranty}</span>
+            )}
+        </div>
+      </div>
+    </>
+  );
+}
 function LineEditor({
   initial,
   close,
@@ -211,273 +513,268 @@ function LineEditor({
   commit: (v: Line) => void;
 }) {
   const { products, isFetching } = useProducts({ includeHidden: true });
-  const [query, setQuery] = useState("");
   const [line, setLine] = useState(initial);
+  const [categoryIndex, setCategoryIndex] = useState(0);
   const product = products.find((p) => p.handle === line?.handle);
-  const options =
-    product?.options?.filter(
-      (o) =>
-        !o.availableColors || o.availableColors.includes(line?.color ?? ""),
-    ) ?? [];
-  const matches = products.filter((p) =>
-    (p.title + " " + p.model + " " + p.handle)
-      .toLowerCase()
-      .includes(query.toLowerCase().trim()),
-  );
   function update(fields: Partial<Line>) {
     if (line) setLine({ ...line, ...fields });
   }
   return (
-    <Dialog title={initial ? "Sửa Sản Phẩm" : "Thêm Sản Phẩm"} close={close}>
-      <div className={scrollBody + " space-y-4 p-5 font-semibold"}>
-        {!line ? (
-          <>
-            <label className={row + " rounded-full bg-[#f7f7f5] px-4 py-3"}>
-              <Search size={17} />
-              <input
-                className="min-w-0 flex-1 bg-transparent outline-none"
-                placeholder="Tìm trong kho sản phẩm"
-                aria-label="Tìm trong kho"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+    <Dialog
+      title={line?.title || (initial ? "Sửa Sản Phẩm" : "Thêm Sản Phẩm")}
+      close={close}
+      back={line ? () => setLine(undefined) : undefined}
+      fullHeight="all"
+    >
+      {!line ? (
+        <ProductPicker
+          products={products}
+          isFetching={isFetching}
+          choose={(p) => setLine(fromCatalog(p))}
+          categoryIndex={categoryIndex}
+          setCategoryIndex={setCategoryIndex}
+        />
+      ) : (
+        <>
+          <div className={scrollBody + " space-y-4 p-5 font-semibold"}>
+            {product ? (
+              <OrderVariantPicker
+                product={product}
+                line={line}
+                update={update}
               />
-            </label>
+            ) : (
+              <>
+                <div className={row}>
+                  <input
+                    aria-label="Tên sản phẩm"
+                    placeholder="Tên sản phẩm"
+                    maxLength={240}
+                    className={field}
+                    value={line.title}
+                    onChange={(e) => update({ title: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <input
+                    aria-label="Màu"
+                    placeholder="Màu"
+                    className={field}
+                    value={line.color}
+                    onChange={(e) => update({ color: e.target.value })}
+                  />
+                  <input
+                    aria-label="Phân loại"
+                    placeholder="Phân loại"
+                    className={field}
+                    value={line.option ?? ""}
+                    onChange={(e) => update({ option: e.target.value })}
+                  />
+                  <input
+                    aria-label="Bảo hành"
+                    placeholder="Bảo hành"
+                    className={field}
+                    value={line.warranty}
+                    onChange={(e) => update({ warranty: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+            {!product && (
+              <Amount
+                label="Đơn giá (đ)"
+                value={line.price}
+                onChange={(price) => update({ price })}
+              />
+            )}
+          </div>
+          <footer
+            className={
+              row +
+              " shrink-0 border-t border-[#f0efec] bg-white px-5 pt-3 pb-5"
+            }
+          >
+            <div
+              role="group"
+              aria-label="Số lượng"
+              className="flex w-32 shrink-0 items-center justify-between rounded-full border border-[#e6e1d8] bg-white p-1"
+            >
+              <button
+                type="button"
+                aria-label="Giảm số lượng"
+                disabled={line.quantity <= 1}
+                onClick={() =>
+                  update({ quantity: Math.max(1, line.quantity - 1) })
+                }
+                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-[#f3f4f6] hover:bg-[#e5e7eb] disabled:cursor-default disabled:opacity-40"
+              >
+                <Minus size={16} />
+              </button>
+              <output
+                aria-label="Số lượng"
+                aria-live="polite"
+                className="min-w-0 px-2 text-center text-sm font-semibold tabular-nums"
+              >
+                {line.quantity}
+              </output>
+              <button
+                type="button"
+                aria-label="Tăng số lượng"
+                disabled={line.quantity >= 99}
+                onClick={() =>
+                  update({ quantity: Math.min(99, line.quantity + 1) })
+                }
+                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full bg-[#f3f4f6] hover:bg-[#e5e7eb] disabled:cursor-default disabled:opacity-40"
+              >
+                <Plus size={16} />
+              </button>
+            </div>
             <button
               type="button"
-              className={action}
+              className={action + " shrink-0 whitespace-nowrap"}
+              disabled={
+                !line.title.trim() ||
+                (!!product?.colors.length &&
+                  !availableOrderColors(product).some(
+                    (c) => c.name === line.color,
+                  ) &&
+                  !(
+                    initial &&
+                    initial.handle === line.handle &&
+                    initial.color === line.color
+                  )) ||
+                line.quantity < 1 ||
+                line.quantity > 99 ||
+                !Number.isInteger(line.quantity)
+              }
               onClick={() =>
-                setLine({
-                  id: "manual-" + crypto.randomUUID(),
-                  title: query.trim(),
-                  model: "",
-                  color: "",
-                  option: "",
-                  warranty: "",
-                  price: 0,
-                  quantity: 1,
-                  subtotal: 0,
+                commit({
+                  ...line,
+                  title: line.title.trim(),
+                  subtotal: line.price * line.quantity,
                 })
               }
             >
-              <Plus size={16} />
-              Nhập sản phẩm ngoài danh sách
+              {initial ? "Cập nhật" : "Thêm Sản Phẩm"}
             </button>
-            {isFetching && !products.length ? (
-              <ListSkeleton />
-            ) : matches.length === 0 ? (
-              <p>Không tìm thấy sản phẩm.</p>
-            ) : (
-              <div className="divide-y divide-[#f0efec]">
-                {matches.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left hover:bg-[#f7f7f5]"
-                    onClick={() => setLine(fromCatalog(p))}
-                  >
-                    <StoreImage
-                      src={p.colors[0]?.image}
-                      alt=""
-                      className="size-12 rounded-lg bg-[#f7f7f5] object-contain p-1"
-                    />
-                    <span className="flex-1">
-                      {p.title}{" "}
-                      {p.status === "hidden" && (
-                        <span className="text-xs text-amber-700">· Đã ẩn</span>
-                      )}
-                    </span>
-                    {money(p.price)}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <div className={row}>
-              <label className="flex-1">
-                Tên sản phẩm
-                <input
-                  maxLength={240}
-                  className={field}
-                  value={line.title}
-                  onChange={(e) => update({ title: e.target.value })}
-                />
-              </label>
-              <button
-                type="button"
-                className="mt-5 cursor-pointer text-[#306e61] underline"
-                onClick={() => setLine(undefined)}
-              >
-                Chọn từ kho
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <label>
-                Màu
-                <input
-                  list="order-colors"
-                  className={field}
-                  value={line.color}
-                  onChange={(e) => {
-                    const color = e.target.value,
-                      variant = product?.colors.find((c) => c.name === color);
-                    update({
-                      color,
-                      ...(variant ? { image: variant.image } : {}),
-                    });
-                  }}
-                />
-              </label>
-              <datalist id="order-colors">
-                {product?.colors.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.disabled ? "Đã ẩn" : ""}
-                  </option>
-                ))}
-              </datalist>
-              <label>
-                Phân loại
-                <input
-                  list="order-options"
-                  className={field}
-                  value={line.option ?? ""}
-                  onChange={(e) => {
-                    const option = e.target.value,
-                      selected = options.find((o) => o.label === option);
-                    update({
-                      option,
-                      ...(product
-                        ? {
-                            id: option ? product.id + "-" + option : product.id,
-                          }
-                        : {}),
-                      ...(selected && product
-                        ? {
-                            price:
-                              initial?.handle === product.handle &&
-                              initial.option === option
-                                ? initial.price
-                                : (selected.price ?? product.price),
-                          }
-                        : {}),
-                    });
-                  }}
-                />
-              </label>
-              <datalist id="order-options">
-                {options.map((o) => (
-                  <option key={o.label} value={o.label}>
-                    {money(o.price ?? product?.price ?? 0)}
-                  </option>
-                ))}
-              </datalist>
-              <label>
-                Bảo hành
-                <input
-                  list="order-warranty"
-                  className={field}
-                  value={line.warranty}
-                  onChange={(e) => update({ warranty: e.target.value })}
-                />
-              </label>
-              <datalist id="order-warranty">
-                {product &&
-                  getWarrantyOptions(product)
-                    .filter((w) =>
-                      isWarrantyAvailable(w, line.color, line.option),
-                    )
-                    .map((w) => <option key={w.label} value={w.label} />)}
-              </datalist>
-              <label>
-                Số lượng
-                <input
-                  type="number"
-                  min={1}
-                  max={99}
-                  className={field}
-                  value={line.quantity || ""}
-                  onChange={(e) => update({ quantity: Number(e.target.value) })}
-                />
-              </label>
-            </div>
-            <Amount
-              label="Đơn giá (đ)"
-              value={line.price}
-              onChange={(price) => update({ price })}
-            />
-            <p className="text-xs font-medium text-[#627873]">
-              Có thể nhập phân loại riêng. Đơn giá chỉ áp dụng cho đơn này.
-            </p>
-            <div className={row + " border-t border-[#f0efec] pt-4"}>
-              <strong>{money(line.price * line.quantity)}</strong>
-              <button
-                type="button"
-                className={action}
-                disabled={
-                  !line.title.trim() ||
-                  line.quantity < 1 ||
-                  line.quantity > 99 ||
-                  !Number.isInteger(line.quantity)
-                }
-                onClick={() =>
-                  commit({
-                    ...line,
-                    title: line.title.trim(),
-                    subtotal: line.price * line.quantity,
-                  })
-                }
-              >
-                {initial ? "Cập nhật" : "Thêm vào đơn"}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+          </footer>
+        </>
+      )}
     </Dialog>
   );
 }
 
 export function OrderEditor({
   item,
+  stage,
+  shippingRequested = false,
   onClose,
   onSaved,
 }: {
   item: ShopOrder | null;
+  stage: Stage;
+  shippingRequested?: boolean;
   onClose: () => void;
   onSaved: (stage: Stage) => void;
 }) {
-  const [draft, setDraft] = useState(() => initialDraft(item));
-  const [tab, setTab] = useState(0);
+  const [draft, setDraft] = useState(() => ({
+    ...initialDraft(item),
+    stage: item ? stage : stages[0],
+  }));
+  // Retain old multiline notes without changing editor type while typing.
+  const [multilineNote] = useState(() => /[\r\n]/.test(draft.note ?? ""));
+  const [editedAddress, setEditedAddress] =
+    useState<ReturnType<typeof splitAddress>>();
+  const address =
+    editedAddress ??
+    (item
+      ? splitAddress(draft.address)
+      : { street: "", ward: "", province: "Thành phố Hồ Chí Minh" });
+  const [tab, setTab] = useState(shippingRequested ? 3 : 0);
+  const { tabNavRef, tabPillRef, tabRefs } = useSlidingTabPill(
+    tab,
+    item ? 4 : 3,
+  );
+  const initialShippingCode = item?.shippingCode ?? "";
+  const [shippingCode, setShippingCode] = useState(initialShippingCode);
   const [editing, setEditing] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const subtotal = itemsTotal(draft.items);
-  const total = subtotal + draft.shippingFee;
+  const total = orderDraftTotal(draft);
   const cod = draft.paymentMethod === "COD";
   const full = draft.paymentMethod === "Chuyển Khoản";
   function update(fields: Partial<OrderDraft>) {
     setError("");
     const next = { ...draft, ...fields };
-    const total = itemsTotal(next.items) + next.shippingFee;
+    if (next.paymentMethod !== "Chuyển Khoản") next.shippingSupport = 0;
+    const total = orderDraftTotal(next);
     if (next.paymentMethod === "Chuyển Khoản") next.paidAmount = total;
     else if (
       fields.paymentMethod === "COD" ||
-      (cod &&
-        fields.shippingFee !== undefined &&
-        draft.paidAmount === draft.shippingFee)
+      (cod && fields.shippingFee !== undefined)
     )
       next.paidAmount = next.shippingFee;
     else if (
       fields.paymentMethod === "Thanh Toán Một Phần" &&
-      draft.paidAmount === total
+      (draft.paymentMethod === "Chuyển Khoản" || draft.paidAmount === total)
     )
       next.paidAmount = 0;
     setDraft(next);
   }
   async function save() {
     if (busy) return;
-    const problem = draftError(draft);
+    if (
+      (!item || editedAddress) &&
+      (!address.province || !address.ward || !address.street.trim())
+    ) {
+      setTab(0);
+      setError("Vui lòng chọn tỉnh/thành phố, phường/xã và nhập địa chỉ.");
+      return;
+    }
+    const code = shippingCode.trim();
+    const codeChanged = code !== initialShippingCode;
+    const enteringShipping =
+      shippingRequested ||
+      (stage === "Đang Xử Lí" && !!code && (codeChanged || tab === 3));
+    if (
+      item &&
+      (shippingRequested || codeChanged || enteringShipping) &&
+      item.shippingCode === undefined
+    ) {
+      setTab(3);
+      setError(
+        "Chưa đồng bộ cột Mã Đơn. Vui lòng làm mới danh sách rồi thử lại.",
+      );
+      return;
+    }
+    if (
+      (shippingRequested || (stage === "Đang Vận Chuyển" && codeChanged)) &&
+      !code
+    ) {
+      setTab(3);
+      setError("Vui lòng nhập mã đơn.");
+      return;
+    }
+    const order = editedAddress
+      ? {
+          ...draft,
+          address: [address.street.trim(), address.ward, address.province].join(
+            ", ",
+          ),
+        }
+      : draft;
+    const nextOrder: OrderDraft = {
+      ...order,
+      stage: enteringShipping ? "Đang Vận Chuyển" : order.stage,
+      ...(item && (codeChanged || enteringShipping)
+        ? {
+            shippingCode: code,
+            expectedShippingCode: initialShippingCode,
+          }
+        : {}),
+    };
+    const problem = draftError(nextOrder);
     if (problem) {
       setError(problem);
       return;
@@ -485,19 +782,8 @@ export function OrderEditor({
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/shop/orders", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          draft,
-          originalId: item?.orderId,
-          version: item?.version,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok || !json.orderId || (item && json.orderId !== item.orderId))
-        throw Error(json.message || "Chưa thể lưu đơn hàng.");
-      onSaved(draft.stage);
+      await saveOrder(item, nextOrder);
+      onSaved(nextOrder.stage);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không thể lưu đơn hàng.");
       setBusy(false);
@@ -505,102 +791,60 @@ export function OrderEditor({
   }
   return (
     <Dialog
-      remove={
+      title={item ? "Sửa Đơn Hàng" : "Thêm Đơn Hàng"}
+      fullHeight
+      description={
         item
-          ? async () => {
-              if (
-                busy ||
-                !window.confirm(
-                  "Xóa đơn hàng " + item.orderId + "? Không thể hoàn tác.",
-                )
-              )
-                return;
-              setBusy(true);
-              setError("");
-              try {
-                const res = await fetch("/api/shop/orders", {
-                  method: "DELETE",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    originalId: item.orderId,
-                    version: item.version || "",
-                  }),
-                });
-                const result = await res.json();
-                if (!res.ok || !result.ok || result.orderId !== item.orderId)
-                  throw Error(result.message || "Không thể xóa đơn hàng.");
-                onSaved(initialDraft(item).stage);
-              } catch (e) {
-                setError(
-                  e instanceof Error ? e.message : "Không thể xóa đơn hàng.",
-                );
-                setBusy(false);
-              }
-            }
+          ? item.orderId + " - " + orderTime(item.receipt?.order.createdAt)
           : undefined
       }
-      title={item ? "Sửa Đơn Hàng" : "Thêm Đơn Hàng"}
       close={onClose}
       save={save}
       busy={busy}
     >
-      <nav className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto border-b border-[#f0efec] px-4 py-3">
-        {tabs.map((t, i) => (
-          <button
-            key={t}
-            type="button"
-            aria-pressed={tab === i}
-            className={
-              "shrink-0 cursor-pointer rounded-full px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm " +
-              (tab === i ? "bg-[#1a1a1a] text-white" : "text-[#627873]")
-            }
-            onClick={() => setTab(i)}
-          >
-            {t}
-          </button>
-        ))}
+      <nav
+        ref={tabNavRef}
+        className="no-scrollbar flex shrink-0 overflow-x-auto border-b border-[#f0efec] px-4 py-3"
+      >
+        <div className="relative flex shrink-0 items-center gap-1">
+          <div
+            ref={tabPillRef}
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute inset-y-0 left-0 rounded-full bg-[#1a1a1a] transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          />
+          {(item ? tabs : tabs.slice(0, 3)).map((t, i) => (
+            <button
+              key={t}
+              ref={(el) => {
+                tabRefs.current[i] = el;
+              }}
+              type="button"
+              aria-pressed={tab === i}
+              className={
+                "relative z-10 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold transition-colors duration-300 motion-reduce:transition-none sm:px-4 sm:text-sm " +
+                (tab === i
+                  ? "text-white"
+                  : "text-[#627873] hover:text-[#163832]")
+              }
+              onClick={() => setTab(i)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
       </nav>
       {/* Keep scrolling on a normal flex item, outside the native fieldset. */}
       <div key={tab} className={scrollBody}>
         <fieldset
           disabled={busy}
-          className="min-w-0 space-y-4 p-5 font-semibold sm:p-6"
+          className="min-w-0 space-y-4 px-5 pt-3 pb-5 font-semibold sm:px-6 sm:pt-4 sm:pb-6"
         >
           {tab === 0 ? (
             <>
-              <div className="grid grid-cols-2 gap-3">
-                <label>
-                  ID
-                  <input className={field} readOnly value={draft.orderId || "Tự tạo khi lưu"} />
-                </label>
-                <label>
-                  Thời gian
-                  <input
-                    className={field}
-                    readOnly
-                    value={
-                      item
-                        ? orderTime(item.receipt?.order.createdAt)
-                        : "Khi lưu đơn"
-                    }
-                  />
-                </label>
-              </div>
               <label className="block">
-                Trạng thái
-                <select
-                  className={field}
-                  value={draft.stage}
-                  onChange={(e) => update({ stage: e.target.value as Stage })}
-                >
-                  {stages.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                Tên khách hàng
                 <input
+                  aria-label="Tên Khách Hàng"
+                  placeholder="Tên Khách Hàng"
                   className={field}
                   maxLength={120}
                   value={draft.customerName}
@@ -608,8 +852,9 @@ export function OrderEditor({
                 />
               </label>
               <label className="block">
-                Số điện thoại
                 <input
+                  aria-label="Số Điện Thoại"
+                  placeholder="Số Điện Thoại"
                   className={field}
                   type="tel"
                   maxLength={10}
@@ -619,37 +864,61 @@ export function OrderEditor({
                   }
                 />
               </label>
+              <OrderAddress
+                field={field}
+
+                value={address}
+                onChange={(next) => {
+                  setError("");
+                  setEditedAddress(next);
+                }}
+              />
               <label className="block">
-                Địa chỉ
-                <input
-                  className={field}
-                  maxLength={500}
-                  value={draft.address}
-                  onChange={(e) => update({ address: e.target.value })}
-                />
-              </label>
-              <label className="block">
-                Ghi chú
-                <textarea
-                  className={field}
-                  rows={2}
-                  maxLength={1000}
-                  value={draft.note}
-                  onChange={(e) => update({ note: e.target.value })}
-                />
+                {!multilineNote ? (
+                  <input
+                    className={field}
+                    placeholder="Ghi Chú"
+                    aria-label="Ghi Chú"
+                    maxLength={1000}
+                    value={draft.note ?? ""}
+                    onChange={(e) => update({ note: e.target.value })}
+                  />
+                ) : (
+                  <textarea
+                    className={field + " resize-none"}
+                    rows={1}
+                    aria-label="Ghi Chú"
+                    placeholder="Ghi Chú"
+                    maxLength={1000}
+                    value={draft.note ?? ""}
+                    onChange={(e) => update({ note: e.target.value })}
+                  />
+                )}
               </label>
             </>
           ) : tab === 1 ? (
             <>
-              <div className={row}>
-                <span>{draft.items.length} dòng sản phẩm</span>
+              <div
+                className={
+                  row +
+                  (draft.items.length ? " border-b border-[#f0efec] pb-3" : "")
+                }
+              >
+                <div>
+                  <p className="text-xs font-medium text-[#627873]">
+                    Tổng Tiền
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#163832]">
+                    {money(subtotal)}
+                  </p>
+                </div>
                 <button
                   className={action}
                   type="button"
                   onClick={() => setEditing(draft.items.length)}
                 >
                   <Plus size={16} />
-                  Thêm sản phẩm
+                  Thêm
                 </button>
               </div>
               {item && !item.receipt && (
@@ -661,7 +930,10 @@ export function OrderEditor({
               {draft.items.map((line, i) => (
                 <div
                   key={i}
-                  className={row + " border-b border-[#f0efec] pb-4"}
+                  className={
+                    row +
+                    " border-b border-[#f0efec] pb-4 last:border-b-0 last:pb-0"
+                  }
                 >
                   <button
                     type="button"
@@ -705,68 +977,92 @@ export function OrderEditor({
                   </button>
                 </div>
               ))}
-              <div className={row}>
-                <span>Tiền hàng</span>
-                <strong>{money(subtotal)}</strong>
-              </div>
             </>
+          ) : tab === 3 ? (
+            <label className="block">
+              <input
+                aria-label="Mã Đơn"
+                className={field}
+                maxLength={120}
+                autoComplete="off"
+                placeholder="Nhập mã đơn"
+                value={shippingCode}
+                onChange={(e) => {
+                  setShippingCode(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
           ) : (
             <>
               <label className="block">
-                Phương thức
-                <select
-                  className={field}
+                <OrderSelect
+                  aria-label="Phương thức"
                   value={draft.paymentMethod}
                   onChange={(e) =>
                     update({ paymentMethod: e.target.value as Payment })
                   }
                 >
                   {methods.map((t) => (
-                    <option key={t}>{t}</option>
+                    <option key={t} value={t}>
+                      {t === "Thanh Toán Một Phần"
+                        ? "Chuyển Khoản Một Phần"
+                        : t}
+                    </option>
                   ))}
-                </select>
+                </OrderSelect>
               </label>
-              <div className={row}>
-                <span>Tiền hàng</span>
-                <span>{money(subtotal)}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+              <input
+                className={field}
+                aria-label="Đơn Hàng"
+                readOnly
+                value={`Đơn Hàng : ${money(subtotal)}`}
+              />
+              <div className="grid grid-cols-1 gap-3">
                 <Amount
-                  label="Phí ship (đ)"
+                  label="Phí Ship (đ)"
+
                   value={draft.shippingFee}
                   onChange={(shippingFee) => update({ shippingFee })}
                 />
-                {!full && (
+                {full && (
                   <Amount
-                    label={cod ? "Tiền cọc (đ)" : "Đã thanh toán (đ)"}
-                    value={draft.paidAmount}
-                    onChange={(paidAmount) => update({ paidAmount })}
+                    label="Hỗ Trợ Ship (đ)"
+                    value={draft.shippingSupport ?? 0}
+                    onChange={(shippingSupport) => update({ shippingSupport })}
                   />
                 )}
-                {cod && (
-                  <Amount
-                    label="Thu COD (đ)"
-                    value={total - draft.paidAmount}
-                    onChange={(due) =>
-                      update({ paidAmount: Math.max(0, total - due) })
-                    }
+                {full && (
+                  <input
+                    className={field}
+                    aria-label="Tổng Thanh Toán"
+                    readOnly
+                    value={`Tổng Thanh Toán : ${money(total)}`}
                   />
                 )}
-              </div>
-              <div className="space-y-2 rounded-2xl bg-[#f7f7f5] p-4 tabular-nums">
-                <div className={row}>
-                  <span>Tổng thanh toán</span>
-                  <strong>{money(total)}</strong>
-                </div>
-                <div className={row + " text-emerald-700"}>
-                  <span>Đã thanh toán</span>
-                  <span>{money(draft.paidAmount)}</span>
-                </div>
+                {cod ? (
+                  <input
+                    className={field}
+                    aria-label="Cọc Phí Ship"
+                    readOnly
+                    value={`Cọc Phí Ship : ${money(draft.paidAmount)}`}
+                  />
+                ) : (
+                  !full && (
+                    <Amount
+                      label="Thanh Toán Trước (đ)"
+                      value={draft.paidAmount}
+                      onChange={(paidAmount) => update({ paidAmount })}
+                    />
+                  )
+                )}
                 {!full && (
-                  <div className={row + " text-red-600"}>
-                    <span>Còn phải thu</span>
-                    <span>{money(total - draft.paidAmount)}</span>
-                  </div>
+                  <input
+                    className={field}
+                    aria-label="Thu COD"
+                    readOnly
+                    value={`Thu COD : ${money(total - draft.paidAmount)}`}
+                  />
                 )}
               </div>
             </>
@@ -781,6 +1077,7 @@ export function OrderEditor({
       {editing !== undefined && (
         <LineEditor
           initial={draft.items[editing]}
+
           close={() => setEditing(undefined)}
           commit={(line) => {
             const items = [...draft.items];

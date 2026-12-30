@@ -70,7 +70,12 @@ export async function apiFetch(url, init = {}) {
     }
   } else if (url === "/api/shop/orders" && method === "DELETE")
     result = await perform("deleteOrder", { ...body, sessionId });
-  else if (url === "/api/shop/orders")
+  else if (url === "/api/shop/orders") {
+    if (method === "PATCH" && Number(body.draft?.shippingSupport) > 0) {
+      const status = await perform("authStatus");
+      if (status.shippingSupportVersion !== 1)
+        return json({ ok: false, message: "Apps Script chưa hỗ trợ lưu Hỗ Trợ Ship. Vui lòng cập nhật script trước khi lưu." }, 409);
+    }
     result =
       method === "PATCH"
         ? await perform("saveOrder", {
@@ -85,7 +90,7 @@ export async function apiFetch(url, init = {}) {
             page: body.page,
             query: body.query,
           });
-  else if (url.startsWith("/api/products")) {
+  } else if (url.startsWith("/api/products")) {
     if (method === "GET") {
       result = url.includes("includeHidden=1")
         ? await perform("inventory", { sessionId })
